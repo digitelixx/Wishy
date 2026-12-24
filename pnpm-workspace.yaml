@@ -1,0 +1,12 @@
+packages:
+  - "apps/*"
+  - "workers/*"
+  - "packages/*"
+
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - workerd
+
+ignoredBuiltDependencies:
+  - canvas

@@ -1,0 +1,5 @@
+# Cloudflare Worker Local Secrets (.dev.vars)
+# Copy this file to workers/api/.dev.vars for local development
+
+ENVIRONMENT=development
+LOCAL_STORAGE_MODE=true

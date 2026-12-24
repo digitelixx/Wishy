@@ -1,0 +1,28 @@
+{
+  "name": "@greeting-platform/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply greeting-platform-db --local"
+  },
+  "dependencies": {
+    "@greeting-platform/design-schema": "workspace:*",
+    "@greeting-platform/shared": "workspace:*",
+    "@greeting-platform/types": "workspace:*",
+    "@greeting-platform/validation": "workspace:*",
+    "drizzle-orm": "^0.38.4",
+    "hono": "^4.7.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250214.0",
+    "drizzle-kit": "^0.30.4",
+    "typescript": "^5.7.3",
+    "wrangler": "^3.109.2"
+  }
+}

@@ -1,0 +1,12 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { WelcomeBanner } from '../components/WelcomeBanner';
+import { TemplateGallery } from '../components/TemplateGallery';
+---
+
+<BaseLayout title="Greeting & Invitation Card Platform">
+  <main class="mx-auto max-w-5xl px-6 py-12">
+    <WelcomeBanner />
+    <TemplateGallery client:load />
+  </main>
+</BaseLayout>

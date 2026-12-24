@@ -1,0 +1,25 @@
+{
+  "name": "greeting-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Greeting & Invitation Card Customization Platform Monorepo",
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "dev": "concurrently --kill-others --names \"CUSTOMER,ADMIN,API\" --prefix-colors \"cyan,magenta,yellow\" \"pnpm dev:customer\" \"pnpm dev:admin\" \"pnpm dev:api\"",
+    "dev:customer": "pnpm --filter @greeting-platform/customer-web dev",
+    "dev:admin": "pnpm --filter @greeting-platform/admin-web dev",
+    "dev:api": "pnpm --filter @greeting-platform/api dev",
+    "build": "pnpm --filter \"./packages/*\" build && pnpm --filter @greeting-platform/customer-web build && pnpm --filter @greeting-platform/admin-web build && pnpm --filter @greeting-platform/api build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "db:generate": "pnpm --filter @greeting-platform/api db:generate",
+    "db:migrate:local": "pnpm --filter @greeting-platform/api db:migrate:local"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.38.4"
+  }
+}
