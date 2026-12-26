@@ -3,10 +3,8 @@ packages:
   - "workers/*"
   - "packages/*"
 
-onlyBuiltDependencies:
-  - esbuild
-  - sharp
-  - workerd
-
-ignoredBuiltDependencies:
-  - canvas
+allowBuilds:
+  esbuild: true
+  sharp: true
+  workerd: true
+  canvas: false
