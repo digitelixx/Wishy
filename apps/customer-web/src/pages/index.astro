@@ -1,12 +1,8 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { WelcomeBanner } from '../components/WelcomeBanner';
-import { TemplateGallery } from '../components/TemplateGallery';
+import { HomeApp } from '../components/HomeApp';
 ---
 
-<BaseLayout title="Greeting & Invitation Card Platform">
-  <main class="mx-auto max-w-5xl px-6 py-12">
-    <WelcomeBanner />
-    <TemplateGallery client:load />
-  </main>
+<BaseLayout title="Wishy Greetings | Digital Invitations & Greeting Cards">
+  <HomeApp client:load />
 </BaseLayout>
