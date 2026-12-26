@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Archive, CheckCircle2, Copy, Edit2, Plus, Upload } from 'lucide-react';
+import { Archive, CheckCircle2, Copy, Edit2, History, Plus, Sparkles, Upload } from 'lucide-react';
 import { apiRequest, ApiError, uploadFile } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
+import { useToast } from '../components/Toast';
 
 interface TemplateItem {
   id: number;
@@ -13,6 +14,8 @@ interface TemplateItem {
   previewUrl: string | null;
   originalAssetUrl: string | null;
   designJson: string;
+  htmlContent?: string | null;
+  cssContent?: string | null;
   width: number;
   height: number;
   tier: 'free' | 'premium';
@@ -27,25 +30,66 @@ interface CategoryOption {
   name: string;
 }
 
+interface TemplateVersion {
+  id: number;
+  versionNumber: number;
+  changelog: string;
+  createdAt: string;
+}
+
 const DEFAULT_DESIGN_JSON = JSON.stringify(
   {
     version: '1.0.0',
     dimensions: { width: 1080, height: 1080 },
-    objects: [{ type: 'textbox', text: 'Your Custom Text' }],
+    background: { type: 'color', value: '#ffffff' },
+    objects: [
+      {
+        id: 'title-1',
+        type: 'textbox',
+        text: 'Your Custom Text',
+        left: 140,
+        top: 480,
+        width: 800,
+        height: 120,
+        angle: 0,
+        visible: true,
+        fontFamily: 'Playfair Display',
+        fontSize: 64,
+        fontWeight: '700',
+        fill: '#111827',
+        permissions: {
+          editText: true,
+          changeFont: true,
+          changeFontSize: true,
+          changeColor: true,
+          move: true,
+          resize: true,
+          rotate: false,
+          replaceImage: false,
+          delete: false,
+        },
+      },
+    ],
   },
   null,
   2
 );
 
 export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
+  const { showToast } = useToast();
   const [items, setItems] = useState<TemplateItem[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [statusFilter, setStatusFilter] = useState('all');
   const [tierFilter, setTierFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<TemplateItem | null>(null);
+  const [versionsModal, setVersionsModal] = useState<{
+    title: string;
+    versions: TemplateVersion[];
+  } | null>(null);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -53,6 +97,8 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
   const [previewUrl, setPreviewUrl] = useState('');
   const [originalAssetUrl, setOriginalAssetUrl] = useState('');
   const [designJson, setDesignJson] = useState(DEFAULT_DESIGN_JSON);
+  const [htmlContent, setHtmlContent] = useState('');
+  const [cssContent, setCssContent] = useState('');
   const [width, setWidth] = useState(1080);
   const [height, setHeight] = useState(1080);
   const [tier, setTier] = useState<'free' | 'premium'>('free');
@@ -67,6 +113,7 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
       const params = new URLSearchParams({ limit: '50' });
       if (statusFilter !== 'all') params.set('status', statusFilter);
       if (tierFilter !== 'all') params.set('tier', tierFilter);
+      if (categoryFilter !== 'all') params.set('categoryId', categoryFilter);
       if (globalSearch) params.set('search', globalSearch);
 
       const [tplRes, catRes] = await Promise.all([
@@ -80,7 +127,7 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, tierFilter, globalSearch]);
+  }, [statusFilter, tierFilter, categoryFilter, globalSearch]);
 
   useEffect(() => {
     void load();
@@ -94,6 +141,8 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
     setPreviewUrl('');
     setOriginalAssetUrl('');
     setDesignJson(DEFAULT_DESIGN_JSON);
+    setHtmlContent('');
+    setCssContent('');
     setWidth(1080);
     setHeight(1080);
     setTier('free');
@@ -110,6 +159,8 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
     setPreviewUrl(tpl.previewUrl ?? '');
     setOriginalAssetUrl(tpl.originalAssetUrl ?? '');
     setDesignJson(tpl.designJson);
+    setHtmlContent(tpl.htmlContent ?? '');
+    setCssContent(tpl.cssContent ?? '');
     setWidth(tpl.width);
     setHeight(tpl.height);
     setTier(tpl.tier);
@@ -132,6 +183,8 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
         previewUrl: previewUrl || null,
         originalAssetUrl: originalAssetUrl || null,
         designJson,
+        htmlContent: htmlContent || null,
+        cssContent: cssContent || null,
         width,
         height,
         tier,
@@ -150,6 +203,7 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
         });
       }
       setModalOpen(false);
+      showToast(editing ? 'Template updated' : 'Template uploaded');
       await load();
     } catch (err) {
       setError(
@@ -162,15 +216,30 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
 
   async function handleDuplicate(id: number) {
     await apiRequest(`/api/admin/templates/${id}/duplicate`, { method: 'POST' });
+    showToast('Template duplicated');
     await load();
   }
 
   async function handleStatus(id: number, nextStatus: 'published' | 'archived') {
+    if (
+      nextStatus === 'archived' &&
+      !window.confirm('Archive this template? It will be hidden from customers.')
+    ) {
+      return;
+    }
     await apiRequest(`/api/admin/templates/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status: nextStatus }),
     });
+    showToast(`Template ${nextStatus}`);
     await load();
+  }
+
+  async function openVersions(tpl: TemplateItem) {
+    const res = await apiRequest<TemplateVersion[]>(
+      `/api/admin/templates/${tpl.id}/versions`
+    );
+    setVersionsModal({ title: tpl.title, versions: res.data });
   }
 
   return (
@@ -199,6 +268,18 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
             <option value="all">All Tiers</option>
             <option value="free">Free</option>
             <option value="premium">Premium</option>
+          </select>
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
+          >
+            <option value="all">All Categories</option>
+            {categories.map((c) => (
+              <option key={c.id} value={String(c.id)}>
+                {c.name}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -299,6 +380,14 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
                         title="Edit"
                       >
                         <Edit2 className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void openVersions(tpl)}
+                        className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                        title="Version History"
+                      >
+                        <History className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
@@ -499,10 +588,85 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
               </div>
             </div>
 
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-medium text-slate-700">
+                    HTML Template (Optional)
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700">
+                    <Upload className="h-3 w-3" />
+                    <span>Load .html</span>
+                    <input
+                      type="file"
+                      accept=".html,.htm,text/html"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (f) setHtmlContent(await f.text());
+                      }}
+                    />
+                  </label>
+                </div>
+                <textarea
+                  rows={4}
+                  value={htmlContent}
+                  onChange={(e) => setHtmlContent(e.target.value)}
+                  placeholder="<div class='card'>...</div>"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-medium text-slate-700">
+                    CSS Styles (Optional)
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700">
+                    <Upload className="h-3 w-3" />
+                    <span>Load .css</span>
+                    <input
+                      type="file"
+                      accept=".css,text/css"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (f) setCssContent(await f.text());
+                      }}
+                    />
+                  </label>
+                </div>
+                <textarea
+                  rows={4}
+                  value={cssContent}
+                  onChange={(e) => setCssContent(e.target.value)}
+                  placeholder=".card { background: #fff; }"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                />
+              </div>
+            </div>
+
             <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Structured Design JSON (Validated against DesignDocumentSchema)
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-medium text-slate-700">
+                  Structured Design JSON (Validated against DesignDocumentSchema)
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700">
+                  <Upload className="h-3 w-3" />
+                  <span>Load .json file</span>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        const text = await f.text();
+                        setDesignJson(text);
+                      }
+                    }}
+                  />
+                </label>
+              </div>
               <textarea
                 required
                 rows={6}
@@ -543,6 +707,44 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
               </div>
             </div>
           </form>
+        </div>
+      )}
+      {versionsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
+            <h2 className="text-base font-semibold text-slate-900">
+              Version History — {versionsModal.title}
+            </h2>
+            <div className="max-h-64 space-y-2 overflow-y-auto">
+              {versionsModal.versions.length === 0 ? (
+                <p className="text-xs text-slate-500">No version history yet.</p>
+              ) : (
+                versionsModal.versions.map((v) => (
+                  <div
+                    key={v.id}
+                    className="rounded-lg border border-slate-200 p-3 text-xs"
+                  >
+                    <div className="flex justify-between font-medium text-slate-900">
+                      <span>v{v.versionNumber}</span>
+                      <span className="text-slate-400">
+                        {new Date(v.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-slate-600">{v.changelog}</p>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setVersionsModal(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

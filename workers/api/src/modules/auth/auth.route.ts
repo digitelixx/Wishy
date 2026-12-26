@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, or, sql } from 'drizzle-orm';
 import { LoginSchema } from '@greeting-platform/validation';
 import type { Env } from '../../config/env';
 import {
@@ -49,7 +49,10 @@ authRoute.post('/login', async (c) => {
     .from(loginAttempts)
     .where(
       and(
-        eq(loginAttempts.email, email),
+        or(
+          eq(loginAttempts.email, email),
+          eq(loginAttempts.ipAddress, ipAddress)
+        ),
         eq(loginAttempts.success, false),
         gt(loginAttempts.attemptedAt, windowStart)
       )

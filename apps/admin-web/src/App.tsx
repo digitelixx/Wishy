@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AdminLayout, type AdminNavKey } from './layouts/AdminLayout';
 import { AuthProvider, useAuth } from './stores/auth';
+import { ToastProvider } from './components/Toast';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { CategoriesPage } from './pages/CategoriesPage';
@@ -13,10 +14,34 @@ import { DownloadsPage } from './pages/DownloadsPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
+const VALID_PAGES: AdminNavKey[] = [
+  'dashboard',
+  'categories',
+  'templates',
+  'assets',
+  'customers',
+  'orders',
+  'payments',
+  'downloads',
+  'analytics',
+  'settings',
+];
+
+function getPageFromHash(): AdminNavKey {
+  const raw = window.location.hash.replace(/^#\/?/, '') as AdminNavKey;
+  return VALID_PAGES.includes(raw) ? raw : 'dashboard';
+}
+
 function AdminShell() {
   const { admin, loading } = useAuth();
-  const [activePage, setActivePage] = useState<AdminNavKey>('dashboard');
+  const [activePage, setActivePage] = useState<AdminNavKey>(getPageFromHash);
   const [globalSearch, setGlobalSearch] = useState('');
+
+  useEffect(() => {
+    const onHashChange = () => setActivePage(getPageFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   if (loading) {
     return (
@@ -34,6 +59,7 @@ function AdminShell() {
     <AdminLayout
       activePage={activePage}
       onNavigate={(page) => {
+        window.location.hash = `#/${page}`;
         setActivePage(page);
         setGlobalSearch('');
       }}
@@ -66,9 +92,11 @@ function AdminShell() {
 
 export function App() {
   return (
-    <AuthProvider>
-      <AdminShell />
-    </AuthProvider>
+    <ToastProvider>
+      <AuthProvider>
+        <AdminShell />
+      </AuthProvider>
+    </ToastProvider>
   );
 }
 

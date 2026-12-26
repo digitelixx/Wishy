@@ -6,7 +6,7 @@ import {
   PaginationQuerySchema,
 } from '@greeting-platform/validation';
 import type { Env } from '../../config/env';
-import { categories } from '../../../../../database/schema/index';
+import { categories, superCategories } from '../../../../../database/schema/index';
 import { requireAdminAuth, type AuthVariables } from '../../middleware/auth';
 import { fail, ok, slugify } from '../../utils/response';
 import { recordAuditLog } from '../../services/audit';
@@ -43,8 +43,23 @@ categoriesRoute.get('/', async (c) => {
   }
 
   const allRows = await db
-    .select()
+    .select({
+      id: categories.id,
+      superCategoryId: categories.superCategoryId,
+      superCategoryName: superCategories.name,
+      name: categories.name,
+      slug: categories.slug,
+      description: categories.description,
+      imageUrl: categories.imageUrl,
+      sortOrder: categories.sortOrder,
+      status: categories.status,
+      seoTitle: categories.seoTitle,
+      seoDescription: categories.seoDescription,
+      createdAt: categories.createdAt,
+      updatedAt: categories.updatedAt,
+    })
     .from(categories)
+    .leftJoin(superCategories, eq(categories.superCategoryId, superCategories.id))
     .orderBy(asc(categories.sortOrder), desc(categories.createdAt));
 
   const filtered = allRows.filter((row) => {
@@ -94,6 +109,7 @@ categoriesRoute.post('/', async (c) => {
   const inserted = await db
     .insert(categories)
     .values({
+      superCategoryId: parsed.data.superCategoryId ?? null,
       name: parsed.data.name,
       slug,
       description: parsed.data.description ?? '',
@@ -138,6 +154,7 @@ categoriesRoute.put('/:id', async (c) => {
   const updated = await db
     .update(categories)
     .set({
+      superCategoryId: parsed.data.superCategoryId ?? null,
       name: parsed.data.name,
       slug,
       description: parsed.data.description ?? '',

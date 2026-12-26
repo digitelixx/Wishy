@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { apiRequest } from '../services/api';
+import { Upload } from 'lucide-react';
+import { apiRequest, uploadFile } from '../services/api';
+import { useToast } from '../components/Toast';
 
 interface WebsiteSettings {
   siteName: string;
@@ -14,9 +16,9 @@ interface WebsiteSettings {
 }
 
 export function SettingsPage() {
+  const { showToast } = useToast();
   const [form, setForm] = useState<WebsiteSettings | null>(null);
   const [saving, setSaving] = useState(false);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     apiRequest<WebsiteSettings>('/api/admin/settings').then((res) =>
@@ -28,14 +30,15 @@ export function SettingsPage() {
     e.preventDefault();
     if (!form) return;
     setSaving(true);
-    setSavedMsg(null);
     try {
       const res = await apiRequest<WebsiteSettings>('/api/admin/settings', {
         method: 'PUT',
         body: JSON.stringify(form),
       });
       setForm(res.data);
-      setSavedMsg('Settings saved successfully.');
+      showToast('Website settings saved');
+    } catch {
+      showToast('Failed to save settings', 'error');
     } finally {
       setSaving(false);
     }
@@ -54,12 +57,6 @@ export function SettingsPage() {
         Website Settings
       </h2>
 
-      {savedMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
-          {savedMsg}
-        </div>
-      )}
-
       <div>
         <label className="block text-xs font-medium text-slate-700">
           Website Name
@@ -70,6 +67,65 @@ export function SettingsPage() {
           onChange={(e) => setForm({ ...form, siteName: e.target.value })}
           className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="block text-xs font-medium text-slate-700">
+            Logo
+          </label>
+          <div className="mt-1 flex items-center gap-2">
+            <input
+              value={form.logoUrl ?? ''}
+              onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
+              placeholder="Upload or paste URL"
+              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
+              <Upload className="h-3.5 w-3.5" />
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    const res = await uploadFile(f, 'settings');
+                    setForm({ ...form, logoUrl: res.url });
+                  }
+                }}
+              />
+            </label>
+          </div>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-700">
+            Favicon
+          </label>
+          <div className="mt-1 flex items-center gap-2">
+            <input
+              value={form.faviconUrl ?? ''}
+              onChange={(e) => setForm({ ...form, faviconUrl: e.target.value })}
+              placeholder="Upload or paste URL"
+              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
+              <Upload className="h-3.5 w-3.5" />
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    const res = await uploadFile(f, 'settings');
+                    setForm({ ...form, faviconUrl: res.url });
+                  }
+                }}
+              />
+            </label>
+          </div>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -94,6 +150,19 @@ export function SettingsPage() {
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
         </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-medium text-slate-700">
+          Social Links (JSON)
+        </label>
+        <input
+          value={form.socialLinksJson ?? '{}'}
+          onChange={(e) =>
+            setForm({ ...form, socialLinksJson: e.target.value })
+          }
+          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+        />
       </div>
 
       <div>

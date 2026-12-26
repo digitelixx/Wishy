@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Eye } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
 
@@ -16,10 +17,35 @@ interface OrderRow {
   templateTier: string;
 }
 
+interface OrderDetail {
+  order: {
+    id: number;
+    orderNumber: string;
+    amountCents: number;
+    priceSnapshotCents: number;
+    currency: string;
+    status: string;
+    createdAt: string;
+  };
+  payments: Array<{
+    id: number;
+    transactionId: string;
+    amountCents: number;
+    method: string;
+    status: string;
+  }>;
+  downloads: Array<{
+    id: number;
+    status: string;
+    downloadedAt: string;
+  }>;
+}
+
 export function OrdersPage({ globalSearch }: { globalSearch: string }) {
   const [items, setItems] = useState<OrderRow[]>([]);
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
+  const [detail, setDetail] = useState<OrderDetail | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -37,6 +63,11 @@ export function OrdersPage({ globalSearch }: { globalSearch: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function openDetail(id: number) {
+    const res = await apiRequest<OrderDetail>(`/api/admin/orders/${id}`);
+    setDetail(res.data);
+  }
 
   return (
     <div className="space-y-4">
@@ -68,7 +99,7 @@ export function OrdersPage({ globalSearch }: { globalSearch: string }) {
               <th className="px-4 py-3">Template</th>
               <th className="px-4 py-3">Amount</th>
               <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Date</th>
+              <th className="px-4 py-3 text-right">Details</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -104,8 +135,15 @@ export function OrdersPage({ globalSearch }: { globalSearch: string }) {
                   <td className="px-4 py-3">
                     <StatusBadge status={o.status} />
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-500">
-                    {new Date(o.createdAt).toLocaleString()}
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => void openDetail(o.id)}
+                      className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                      title="View Order Details"
+                    >
+                      <Eye className="h-4 w-4" />
+                    </button>
                   </td>
                 </tr>
               ))
@@ -113,6 +151,71 @@ export function OrdersPage({ globalSearch }: { globalSearch: string }) {
           </tbody>
         </table>
       </div>
+
+      {detail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-slate-900">
+                Order {detail.order.orderNumber}
+              </h2>
+              <StatusBadge status={detail.order.status} />
+            </div>
+            <div className="text-xs text-slate-600">
+              Price Snapshot: ${(detail.order.priceSnapshotCents / 100).toFixed(2)}{' '}
+              {detail.order.currency}
+            </div>
+
+            <div>
+              <h3 className="text-xs font-semibold text-slate-700">Payments</h3>
+              {detail.payments.length === 0 ? (
+                <p className="mt-1 text-xs text-slate-400">No payments recorded.</p>
+              ) : (
+                <div className="mt-1 space-y-1.5">
+                  {detail.payments.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs"
+                    >
+                      <span className="font-mono">{p.transactionId}</span>
+                      <StatusBadge status={p.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h3 className="text-xs font-semibold text-slate-700">Downloads</h3>
+              {detail.downloads.length === 0 ? (
+                <p className="mt-1 text-xs text-slate-400">No downloads recorded.</p>
+              ) : (
+                <div className="mt-1 space-y-1.5">
+                  {detail.downloads.map((d) => (
+                    <div
+                      key={d.id}
+                      className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs"
+                    >
+                      <span>{new Date(d.downloadedAt).toLocaleString()}</span>
+                      <StatusBadge status={d.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setDetail(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

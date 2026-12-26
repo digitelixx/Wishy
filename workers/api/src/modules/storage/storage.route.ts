@@ -4,6 +4,8 @@ import { requireAdminAuth, type AuthVariables } from '../../middleware/auth';
 import {
   createStorageService,
   generateStorageKey,
+  sanitizeSvg,
+  validateMagicBytes,
   validateUploadFile,
 } from '../../services/storage';
 import { fail, ok } from '../../utils/response';
@@ -33,7 +35,14 @@ storageRoute.post('/upload', requireAdminAuth, async (c) => {
 
   const key = generateStorageKey(folder, validation.ext);
   const storage = createStorageService(c.env.ASSETS_BUCKET);
-  const buffer = await file.arrayBuffer();
+  let buffer = await file.arrayBuffer();
+
+  if (!validateMagicBytes(validation.ext, buffer)) {
+    return fail(c, 'INVALID_FILE', 'File content does not match its extension', 400);
+  }
+  if (validation.ext === 'svg') {
+    buffer = sanitizeSvg(buffer);
+  }
 
   await storage.put({
     key,
