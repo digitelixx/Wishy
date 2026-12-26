@@ -37,9 +37,27 @@ export const loginAttempts = sqliteTable('login_attempts', {
   attemptedAt: text('attempted_at').notNull(),
 });
 
-// 2. Categories
+// 2. Super Categories & Categories
+export const superCategories = sqliteTable('super_categories', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  description: text('description').default(''),
+  imageUrl: text('image_url'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  status: text('status', { enum: ['draft', 'published', 'archived'] })
+    .notNull()
+    .default('draft'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export const categories = sqliteTable('categories', {
   id: integer('id').primaryKey({ autoIncrement: true }),
+  superCategoryId: integer('super_category_id').references(
+    () => superCategories.id,
+    { onDelete: 'set null' }
+  ),
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
   description: text('description').default(''),
@@ -66,6 +84,8 @@ export const templates = sqliteTable('templates', {
   previewUrl: text('preview_url'),
   originalAssetUrl: text('original_asset_url'),
   designJson: text('design_json').notNull(),
+  htmlContent: text('html_content'),
+  cssContent: text('css_content'),
   width: integer('width').notNull().default(1080),
   height: integer('height').notNull().default(1080),
   tier: text('tier', { enum: ['free', 'premium'] }).notNull().default('free'),

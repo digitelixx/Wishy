@@ -47,6 +47,7 @@ templatesRoute.get('/', async (c) => {
     ? query.data
     : { page: 1, limit: 20, search: undefined, status: undefined };
   const tier = c.req.query('tier');
+  const categoryIdParam = c.req.query('categoryId');
 
   const db = drizzle(c.env.DB);
   const rows = await db
@@ -60,6 +61,8 @@ templatesRoute.get('/', async (c) => {
       previewUrl: templates.previewUrl,
       originalAssetUrl: templates.originalAssetUrl,
       designJson: templates.designJson,
+      htmlContent: templates.htmlContent,
+      cssContent: templates.cssContent,
       width: templates.width,
       height: templates.height,
       tier: templates.tier,
@@ -79,6 +82,13 @@ templatesRoute.get('/', async (c) => {
   const filtered = rows.filter((row) => {
     if (status && status !== 'all' && row.status !== status) return false;
     if (tier && tier !== 'all' && row.tier !== tier) return false;
+    if (
+      categoryIdParam &&
+      categoryIdParam !== 'all' &&
+      row.categoryId !== Number(categoryIdParam)
+    ) {
+      return false;
+    }
     if (
       search &&
       !row.title.toLowerCase().includes(search.toLowerCase()) &&
@@ -101,6 +111,33 @@ templatesRoute.get('/', async (c) => {
   });
 });
 
+templatesRoute.post('/validate-json', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const raw = typeof body?.designJson === 'string' ? body.designJson : JSON.stringify(body);
+  const check = validateDesignJson(raw);
+  if (!check.valid) {
+    return fail(c, 'INVALID_DESIGN_JSON', check.error, 400, check.details);
+  }
+  return ok(c, { valid: true, document: check.data });
+});
+
+templatesRoute.get('/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  const db = drizzle(c.env.DB);
+  const rows = await db
+    .select()
+    .from(templates)
+    .where(eq(templates.id, id))
+    .limit(1);
+  if (!rows[0]) return fail(c, 'NOT_FOUND', 'Template not found', 404);
+  const versions = await db
+    .select()
+    .from(templateVersions)
+    .where(eq(templateVersions.templateId, id))
+    .orderBy(desc(templateVersions.versionNumber));
+  return ok(c, { template: rows[0], versions });
+});
+
 templatesRoute.get('/:id/versions', async (c) => {
   const id = Number(c.req.param('id'));
   const db = drizzle(c.env.DB);
@@ -119,9 +156,66 @@ templatesRoute.post('/', async (c) => {
     return fail(c, 'VALIDATION_ERROR', 'Invalid template data', 400, parsed.error.flatten());
   }
 
-  const designCheck = validateDesignJson(parsed.data.designJson);
+  const effectiveDesignJson =
+    parsed.data.designJson && parsed.data.designJson.trim().length > 0
+      ? parsed.data.designJson
+      : JSON.stringify({
+          version: '1.0.0',
+          dimensions: { width: parsed.data.width, height: parsed.data.height },
+          objects: [
+            {
+              id: 'html-root',
+              type: 'textbox',
+              text: parsed.data.title,
+              left: 0,
+              top: 0,
+              width: parsed.data.width,
+              height: parsed.data.height,
+            },
+          ],
+        });
+
+  const designCheck = validateDesignJson(effectiveDesignJson);
   if (!designCheck.valid) {
     return fail(c, 'INVALID_DESIGN_JSON', designCheck.error, 400, designCheck.details);
+  }
+  if (
+    designCheck.data.dimensions.width !== parsed.data.width ||
+    designCheck.data.dimensions.height !== parsed.data.height
+  ) {
+    return fail(
+      c,
+      'DIMENSION_MISMATCH',
+      `Design JSON dimensions (${designCheck.data.dimensions.width}x${designCheck.data.dimensions.height}) must match template dimensions (${parsed.data.width}x${parsed.data.height})`,
+      400
+    );
+  }
+  if (parsed.data.tier === 'premium' && parsed.data.priceCents <= 0) {
+    return fail(
+      c,
+      'INVALID_PRICING',
+      'Premium templates must have a price greater than $0.00',
+      400
+    );
+  }
+  if (
+    designCheck.data.dimensions.width !== parsed.data.width ||
+    designCheck.data.dimensions.height !== parsed.data.height
+  ) {
+    return fail(
+      c,
+      'DIMENSION_MISMATCH',
+      `Design JSON dimensions (${designCheck.data.dimensions.width}x${designCheck.data.dimensions.height}) must match template dimensions (${parsed.data.width}x${parsed.data.height})`,
+      400
+    );
+  }
+  if (parsed.data.tier === 'premium' && parsed.data.priceCents <= 0) {
+    return fail(
+      c,
+      'INVALID_PRICING',
+      'Premium templates must have a price greater than $0.00',
+      400
+    );
   }
 
   const db = drizzle(c.env.DB);
@@ -138,7 +232,9 @@ templatesRoute.post('/', async (c) => {
       categoryId: parsed.data.categoryId ?? null,
       previewUrl: parsed.data.previewUrl ?? null,
       originalAssetUrl: parsed.data.originalAssetUrl ?? null,
-      designJson: parsed.data.designJson,
+      designJson: effectiveDesignJson,
+      htmlContent: parsed.data.htmlContent ?? null,
+      cssContent: parsed.data.cssContent ?? null,
       width: parsed.data.width,
       height: parsed.data.height,
       tier: parsed.data.tier,
@@ -181,9 +277,66 @@ templatesRoute.put('/:id', async (c) => {
     return fail(c, 'VALIDATION_ERROR', 'Invalid template data', 400, parsed.error.flatten());
   }
 
-  const designCheck = validateDesignJson(parsed.data.designJson);
+  const effectiveDesignJson =
+    parsed.data.designJson && parsed.data.designJson.trim().length > 0
+      ? parsed.data.designJson
+      : JSON.stringify({
+          version: '1.0.0',
+          dimensions: { width: parsed.data.width, height: parsed.data.height },
+          objects: [
+            {
+              id: 'html-root',
+              type: 'textbox',
+              text: parsed.data.title,
+              left: 0,
+              top: 0,
+              width: parsed.data.width,
+              height: parsed.data.height,
+            },
+          ],
+        });
+
+  const designCheck = validateDesignJson(effectiveDesignJson);
   if (!designCheck.valid) {
     return fail(c, 'INVALID_DESIGN_JSON', designCheck.error, 400, designCheck.details);
+  }
+  if (
+    designCheck.data.dimensions.width !== parsed.data.width ||
+    designCheck.data.dimensions.height !== parsed.data.height
+  ) {
+    return fail(
+      c,
+      'DIMENSION_MISMATCH',
+      `Design JSON dimensions (${designCheck.data.dimensions.width}x${designCheck.data.dimensions.height}) must match template dimensions (${parsed.data.width}x${parsed.data.height})`,
+      400
+    );
+  }
+  if (parsed.data.tier === 'premium' && parsed.data.priceCents <= 0) {
+    return fail(
+      c,
+      'INVALID_PRICING',
+      'Premium templates must have a price greater than $0.00',
+      400
+    );
+  }
+  if (
+    designCheck.data.dimensions.width !== parsed.data.width ||
+    designCheck.data.dimensions.height !== parsed.data.height
+  ) {
+    return fail(
+      c,
+      'DIMENSION_MISMATCH',
+      `Design JSON dimensions (${designCheck.data.dimensions.width}x${designCheck.data.dimensions.height}) must match template dimensions (${parsed.data.width}x${parsed.data.height})`,
+      400
+    );
+  }
+  if (parsed.data.tier === 'premium' && parsed.data.priceCents <= 0) {
+    return fail(
+      c,
+      'INVALID_PRICING',
+      'Premium templates must have a price greater than $0.00',
+      400
+    );
   }
 
   const db = drizzle(c.env.DB);

@@ -1,0 +1,87 @@
+{
+  "version": "1.0.0",
+  "dimensions": {
+    "width": 1080,
+    "height": 1520
+  },
+  "background": {
+    "type": "image",
+    "value": "/api/storage/public/templates/originals/wedding-bg.png"
+  },
+  "objects": [
+    {
+      "id": "couple-photo",
+      "type": "image",
+      "src": "/api/storage/public/templates/originals/couple-placeholder.png",
+      "left": 290,
+      "top": 180,
+      "width": 500,
+      "height": 500,
+      "angle": 0,
+      "visible": true,
+      "permissions": {
+        "editText": false,
+        "changeFont": false,
+        "changeFontSize": false,
+        "changeColor": false,
+        "move": true,
+        "resize": true,
+        "rotate": true,
+        "replaceImage": true,
+        "delete": false
+      }
+    },
+    {
+      "id": "couple-names",
+      "type": "textbox",
+      "text": "Sophia & Liam",
+      "left": 140,
+      "top": 740,
+      "width": 800,
+      "height": 120,
+      "angle": 0,
+      "visible": true,
+      "fontFamily": "Playfair Display",
+      "fontSize": 72,
+      "fontWeight": "700",
+      "fill": "#1f2937",
+      "permissions": {
+        "editText": true,
+        "changeFont": true,
+        "changeFontSize": true,
+        "changeColor": true,
+        "move": true,
+        "resize": true,
+        "rotate": false,
+        "replaceImage": false,
+        "delete": false
+      }
+    },
+    {
+      "id": "event-details",
+      "type": "textbox",
+      "text": "Saturday, October 18, 2026 at 5:00 PM\nRosewood Garden, San Francisco",
+      "left": 140,
+      "top": 920,
+      "width": 800,
+      "height": 160,
+      "angle": 0,
+      "visible": true,
+      "fontFamily": "Inter",
+      "fontSize": 32,
+      "fontWeight": "400",
+      "fill": "#4b5563",
+      "permissions": {
+        "editText": true,
+        "changeFont": true,
+        "changeFontSize": true,
+        "changeColor": true,
+        "move": true,
+        "resize": false,
+        "rotate": false,
+        "replaceImage": false,
+        "delete": false
+      }
+    }
+  ]
+}

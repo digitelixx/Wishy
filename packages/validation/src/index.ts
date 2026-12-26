@@ -16,7 +16,22 @@ export const LoginSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
+export const SuperCategoryInputSchema = z.object({
+  name: z.string().min(1, 'Name is required').max(120),
+  slug: z
+    .string()
+    .min(1)
+    .max(120)
+    .regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens')
+    .optional(),
+  description: z.string().max(1000).optional().default(''),
+  imageUrl: z.string().max(500).nullable().optional(),
+  sortOrder: z.coerce.number().int().min(0).default(0),
+  status: z.enum(['draft', 'published', 'archived']).default('draft'),
+});
+
 export const CategoryInputSchema = z.object({
+  superCategoryId: z.coerce.number().int().positive().nullable().optional(),
   name: z.string().min(1, 'Name is required').max(120),
   slug: z
     .string()
@@ -44,7 +59,9 @@ export const TemplateInputSchema = z.object({
   categoryId: z.coerce.number().int().positive().nullable().optional(),
   previewUrl: z.string().max(500).nullable().optional(),
   originalAssetUrl: z.string().max(500).nullable().optional(),
-  designJson: z.string().min(2, 'Design JSON is required'),
+  designJson: z.string().optional().default(''),
+  htmlContent: z.string().nullable().optional(),
+  cssContent: z.string().nullable().optional(),
   width: z.coerce.number().int().positive().default(1080),
   height: z.coerce.number().int().positive().default(1080),
   tier: z.enum(['free', 'premium']).default('free'),

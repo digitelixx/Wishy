@@ -17,6 +17,7 @@
     "@greeting-platform/shared": "workspace:*",
     "@greeting-platform/types": "workspace:*",
     "astro": "^5.3.0",
+    "fabric": "^6.6.1",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

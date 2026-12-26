@@ -48,6 +48,32 @@ export function validateUploadFile(
   return { valid: true, ext, mimeType };
 }
 
+export function validateMagicBytes(ext: string, buffer: ArrayBuffer): boolean {
+  const bytes = new Uint8Array(buffer.slice(0, 8));
+  if (ext === 'png') {
+    return bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  }
+  if (ext === 'jpg' || ext === 'jpeg') {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (ext === 'pdf') {
+    return bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+  }
+  if (ext === 'woff2') {
+    return bytes[0] === 0x77 && bytes[1] === 0x4f && bytes[2] === 0x46 && bytes[3] === 0x32;
+  }
+  return true;
+}
+
+export function sanitizeSvg(buffer: ArrayBuffer): ArrayBuffer {
+  const raw = new TextDecoder().decode(buffer);
+  const cleaned = raw
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '')
+    .replace(/javascript:/gi, '');
+  return new TextEncoder().encode(cleaned).buffer as ArrayBuffer;
+}
+
 export function generateStorageKey(folder: string, ext: string): string {
   const cleanFolder = folder.replace(/[^a-z0-9/_-]/gi, '').replace(/^\/+|\/+$/g, '');
   const uniqueId = crypto.randomUUID();

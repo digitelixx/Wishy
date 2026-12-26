@@ -36,17 +36,17 @@ const NAV_ITEMS: Array<{
   label: string;
   icon: typeof LayoutDashboard;
 }> = [
-  { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { key: 'categories', label: 'Categories', icon: FolderTree },
-  { key: 'templates', label: 'Templates', icon: LayoutTemplate },
-  { key: 'assets', label: 'Fonts & Assets', icon: Palette },
-  { key: 'customers', label: 'Customers', icon: Users },
-  { key: 'orders', label: 'Orders', icon: ShoppingBag },
-  { key: 'payments', label: 'Payments', icon: CreditCard },
-  { key: 'downloads', label: 'Downloads', icon: Download },
-  { key: 'analytics', label: 'Analytics', icon: BarChart3 },
-  { key: 'settings', label: 'Settings', icon: Settings },
-];
+    { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { key: 'categories', label: 'Categories', icon: FolderTree },
+    { key: 'templates', label: 'Templates', icon: LayoutTemplate },
+    { key: 'assets', label: 'Fonts & Assets', icon: Palette },
+    { key: 'customers', label: 'Customers', icon: Users },
+    { key: 'orders', label: 'Orders', icon: ShoppingBag },
+    { key: 'payments', label: 'Payments', icon: CreditCard },
+    { key: 'downloads', label: 'Downloads', icon: Download },
+    { key: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { key: 'settings', label: 'Settings', icon: Settings },
+  ];
 
 interface AdminLayoutProps {
   activePage: AdminNavKey;
@@ -101,11 +101,10 @@ export function AdminLayout({
                 onNavigate(item.key);
                 setMobileOpen(false);
               }}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                active
-                  ? 'bg-indigo-50 text-indigo-700'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${active
+                ? 'bg-indigo-50 text-indigo-700'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
             >
               <Icon
                 className={`h-4 w-4 ${active ? 'text-indigo-600' : 'text-slate-400'}`}
@@ -116,12 +115,17 @@ export function AdminLayout({
         })}
       </nav>
 
-      <div className="border-t border-slate-200 p-4">
-        <div className="text-xs font-medium text-slate-900 truncate">
-          {admin?.name ?? 'Admin'}
+      <div className="flex items-center gap-3 border-t border-slate-200 p-4">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700">
+          {(admin?.name ?? 'PA').slice(0, 2).toUpperCase()}
         </div>
-        <div className="text-[11px] text-slate-500 truncate">
-          {admin?.email ?? ''}
+        <div className="min-w-0">
+          <div className="truncate text-xs font-medium text-slate-900">
+            {admin?.name ?? 'Admin'}
+          </div>
+          <div className="truncate text-[11px] text-slate-500">
+            {admin?.email ?? ''}
+          </div>
         </div>
       </div>
     </div>
