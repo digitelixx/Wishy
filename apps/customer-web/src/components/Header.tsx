@@ -26,6 +26,7 @@ interface HeaderProps {
   onSearchClick: () => void;
   onCategoryJump: (filter: string) => void;
   onSelectOccasion: (label: string, section: 'Event Invitations' | 'Festival Greetings') => void;
+  activePage?: 'home' | 'templates';
 }
 
 export function WishyLogo({ size = 'header' }: { size?: 'header' | 'footer' }) {
@@ -117,6 +118,7 @@ export function Header({
   onSearchClick,
   onCategoryJump,
   onSelectOccasion,
+  activePage = 'home',
 }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<MegaMenuKey>(null);
@@ -210,13 +212,17 @@ export function Header({
         {/* Desktop Nav */}
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
           <a
-            href="#templates-section"
+            href="/templates"
             onMouseEnter={() => {
               clearCloseTimer();
               setActiveMenu(null);
             }}
             onClick={() => onCategoryJump('All')}
-            className="whitespace-nowrap rounded-[6px] px-3.5 py-2 text-[13.5px] font-semibold text-[#0e1726] transition hover:bg-[#f3f5f8]"
+            className={`whitespace-nowrap rounded-[6px] px-3.5 py-2 text-[13.5px] font-semibold text-[#0e1726] transition ${
+              activePage === 'templates'
+                ? 'bg-[#f7f3eb] text-[#8c641c]'
+                : 'hover:bg-[#f3f5f8]'
+            }`}
           >
             Templates
           </a>
@@ -269,9 +275,11 @@ export function Header({
             onSubmit={(e) => {
               e.preventDefault();
               setActiveMenu(null);
-              const el = document.getElementById('templates-section');
-              if (el) {
-                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              if (activePage !== 'templates') {
+                const q = searchQuery.trim();
+                window.location.href = q
+                  ? `/templates?q=${encodeURIComponent(q)}`
+                  : '/templates';
               }
             }}
             role="search"

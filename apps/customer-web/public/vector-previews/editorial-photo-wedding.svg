@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 780" width="560" height="780">
+<rect width="560" height="780" fill="#ebe6e4"/>
+<rect x="28" y="28" width="504" height="724" rx="0" ry="0" fill="transparent" stroke="#7a706a" stroke-width="2"/>
+<g><rect x="52" y="52" width="456" height="472" rx="6" fill="#dce4e8" stroke="#b9aeaa" stroke-width="3" stroke-dasharray="10 6"/><path d="M134.07999999999998 372.96000000000004 L243.51999999999998 259.68 L334.71999999999997 344.64 L398.56 278.56 L453.28000000000003 372.96000000000004 Z" fill="#b8c6cf"/><circle cx="207.04000000000002" cy="212.48000000000002" r="36.480000000000004" fill="#f1f5f8"/></g>
+<text x="452" y="115.44" fill="#3d3936" font-family="Cinzel, Georgia, serif" font-size="38" font-weight="500" font-style="normal" text-anchor="middle"><tspan x="452" dy="0">14</tspan></text>
+<rect x="422" y="132" width="60" height="1.5" rx="0" ry="0" fill="#3d3936"/>
+<text x="452" y="173.44" fill="#3d3936" font-family="Cinzel, Georgia, serif" font-size="38" font-weight="500" font-style="normal" text-anchor="middle"><tspan x="452" dy="0">05</tspan></text>
+<rect x="422" y="190" width="60" height="1.5" rx="0" ry="0" fill="#3d3936"/>
+<text x="452" y="231.44" fill="#3d3936" font-family="Cinzel, Georgia, serif" font-size="38" font-weight="500" font-style="normal" text-anchor="middle"><tspan x="452" dy="0">30</tspan></text>
+<svg x="234" y="500" width="92" height="66" viewBox="0 0 110 80" preserveAspectRatio="xMidYMid meet">
+  <circle cx="40" cy="48" r="21" stroke="#3c3a37" stroke-width="2.2"/>
+  <circle cx="70" cy="48" r="21" stroke="#3c3a37" stroke-width="2.2"/>
+  <polygon points="55,14 63,24 55,31 47,24" fill="none" stroke="#3c3a37" stroke-width="2"/>
+  <line x1="55" y1="5" x2="55" y2="11" stroke="#3c3a37" stroke-width="1.8" stroke-linecap="round"/>
+  <line x1="42" y1="10" x2="46" y2="14" stroke="#3c3a37" stroke-width="1.8" stroke-linecap="round"/>
+  <line x1="68" y1="10" x2="64" y2="14" stroke="#3c3a37" stroke-width="1.8" stroke-linecap="round"/>
+</svg>
+<text x="280" y="603.2" fill="#5d554f" font-family="Cinzel, Georgia, serif" font-size="40" font-weight="400" font-style="normal" text-anchor="middle" letter-spacing="0.16em"><tspan x="280" dy="0">OLIVIA</tspan></text>
+<text x="280" y="643.92" fill="#5d554f" font-family="Great Vibes, Georgia, serif" font-size="34" font-weight="400" font-style="normal" text-anchor="middle"><tspan x="280" dy="0">and</tspan></text>
+<text x="280" y="685.2" fill="#5d554f" font-family="Cinzel, Georgia, serif" font-size="40" font-weight="400" font-style="normal" text-anchor="middle" letter-spacing="0.16em"><tspan x="280" dy="0">RICHARD</tspan></text>
+<text x="280" y="718.32" fill="#6e665f" font-family="Montserrat, Georgia, serif" font-size="14" font-weight="500" font-style="normal" text-anchor="middle" letter-spacing="0.18em"><tspan x="280" dy="0">WEDDING INVITATION</tspan></text>
+</svg>

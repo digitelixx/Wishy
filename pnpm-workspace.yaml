@@ -8,3 +8,4 @@ allowBuilds:
   sharp: true
   workerd: true
   canvas: false
+  tesseract.js: false

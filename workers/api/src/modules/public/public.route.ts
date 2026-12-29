@@ -4,12 +4,31 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import type { Env } from '../../config/env';
 import {
   categories,
+  fonts,
   superCategories,
   templates,
 } from '../../../../../database/schema/index';
 import { ok } from '../../utils/response';
 
 export const publicRoute = new Hono<{ Bindings: Env }>();
+
+publicRoute.get('/fonts', async (c) => {
+  const db = drizzle(c.env.DB);
+  const rows = await db
+    .select({
+      id: fonts.id,
+      name: fonts.name,
+      family: fonts.family,
+      style: fonts.style,
+      weight: fonts.weight,
+      fileUrl: fonts.fileUrl,
+    })
+    .from(fonts)
+    .where(eq(fonts.status, 'published'))
+    .orderBy(asc(fonts.family));
+
+  return ok(c, rows);
+});
 
 publicRoute.get('/super-categories', async (c) => {
   const db = drizzle(c.env.DB);
@@ -141,7 +160,9 @@ publicRoute.get('/templates', async (c) => {
       categoryId: templates.categoryId,
       categoryName: categories.name,
       superCategoryId: categories.superCategoryId,
+      superCategoryName: superCategories.name,
       previewUrl: templates.previewUrl,
+      designJson: templates.designJson,
       width: templates.width,
       height: templates.height,
       tier: templates.tier,
@@ -149,10 +170,41 @@ publicRoute.get('/templates', async (c) => {
     })
     .from(templates)
     .leftJoin(categories, eq(templates.categoryId, categories.id))
+    .leftJoin(superCategories, eq(categories.superCategoryId, superCategories.id))
     .where(eq(templates.status, 'published'))
     .orderBy(desc(templates.createdAt));
 
-  return ok(c, rows);
+  const enriched = rows.map(({ designJson, ...rest }) => {
+    let primarySuperCategory: string | null = null;
+    let primarySubCategory: string | null = null;
+    let extraCategories: string[] = [];
+    let detectedText = '';
+    try {
+      const parsed = JSON.parse(designJson) as {
+        primarySuperCategory?: string;
+        primarySubCategory?: string;
+        extraCategories?: string[];
+        detectedText?: string;
+      };
+      primarySuperCategory = parsed.primarySuperCategory ?? null;
+      primarySubCategory = parsed.primarySubCategory ?? null;
+      extraCategories = Array.isArray(parsed.extraCategories)
+        ? parsed.extraCategories.filter((x): x is string => typeof x === 'string')
+        : [];
+      detectedText = typeof parsed.detectedText === 'string' ? parsed.detectedText : '';
+    } catch {
+      // ignore invalid designJson
+    }
+    return {
+      ...rest,
+      primarySuperCategory,
+      primarySubCategory,
+      extraCategories,
+      detectedText,
+    };
+  });
+
+  return ok(c, enriched);
 });
 
 publicRoute.get('/templates/:id', async (c) => {

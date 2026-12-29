@@ -1,0 +1,2227 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ArrowLeft,
+  ArrowRight,
+  Bold,
+  Check,
+  Copy,
+  Eye,
+  Image as ImageIcon,
+  Italic,
+  Layers,
+  Loader2,
+  MoveHorizontal,
+  Search,
+  Trash2,
+  Type,
+  Underline,
+  Upload,
+  X,
+} from 'lucide-react';
+import { apiRequest, ApiError, uploadFile } from '../services/api';
+import {
+  analyzeTemplateForWizard,
+  buildCleanBackgroundCanvas,
+  canvasToPngBlob,
+  renderComposedPreviewBlob,
+  type WizardTextLayer,
+} from '../utils/autoAnalyzeTemplate';
+import {
+  preloadAdminFonts,
+  type AdminFontRecord,
+  type DetectedFontStyleKind,
+} from '../utils/fontStyleMatcher';
+
+interface CategoryOption {
+  id: number;
+  name: string;
+}
+
+interface TemplateUploadWizardProps {
+  categories: CategoryOption[];
+  onClose: () => void;
+  onSaved: (message: string) => Promise<void> | void;
+}
+
+const STYLE_LABELS: Record<DetectedFontStyleKind, string> = {
+  calligraphy: 'Calligraphy',
+  cursive: 'Cursive',
+  serif: 'Serif',
+  sans: 'Sans',
+  display: 'Display',
+};
+
+function classifyFontPill(family: string): DetectedFontStyleKind {
+  const f = family.toLowerCase();
+  if (/pinyon|great vibes|alex brush|allura|parisienne|italianno|herr von/.test(f)) {
+    return 'calligraphy';
+  }
+  if (/script|dancing|sacramento|tangerine|satisfy|yellowtail|caveat|pacifico/.test(f)) {
+    return 'cursive';
+  }
+  if (/playfair|cormorant|cinzel|baskerville|garamond|lora|serif/.test(f)) {
+    return 'serif';
+  }
+  if (/fredoka|lobster|abril|bebas|display/.test(f)) {
+    return 'display';
+  }
+  return 'sans';
+}
+
+function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Could not load uploaded image'));
+    img.src = src;
+  });
+}
+
+export function TemplateUploadWizard({
+  categories,
+  onClose,
+  onSaved,
+}: TemplateUploadWizardProps) {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [draggingSlot, setDraggingSlot] = useState<'ref' | 'bg' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Admin fonts loaded directly from /api/admin/fonts
+  const [adminFonts, setAdminFonts] = useState<AdminFontRecord[]>([]);
+
+  // Step 1 uploaded source images
+  const [fileName, setFileName] = useState('');
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [referenceUrl, setReferenceUrl] = useState('');
+  const [sourceImgEl, setSourceImgEl] = useState<HTMLImageElement | null>(null);
+  const [customBgFile, setCustomBgFile] = useState<File | null>(null);
+  const [customBgName, setCustomBgName] = useState('');
+  const [customBgUrl, setCustomBgUrl] = useState('');
+  const [customBgImgEl, setCustomBgImgEl] = useState<HTMLImageElement | null>(null);
+  const [natW, setNatW] = useState(1080);
+  const [natH, setNatH] = useState(1080);
+
+  // Analysis progress
+  const [processing, setProcessing] = useState(false);
+  const [processLabel, setProcessLabel] = useState('');
+  const [processPct, setProcessPct] = useState(0);
+
+  // Step 2 studio state
+  const [cleanBgCanvas, setCleanBgCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [cleanBgUrl, setCleanBgUrl] = useState('');
+  const [layers, setLayers] = useState<WizardTextLayer[]>([]);
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
+  const [preview2Mode, setPreview2Mode] = useState<'composed' | 'bg-only'>('composed');
+  const [showRefBoxes, setShowRefBoxes] = useState(true);
+  const [refZoom, setRefZoom] = useState(1);
+  const [editZoom, setEditZoom] = useState(1);
+
+  // Left sidebar state (Canva-style)
+  const [sideTab, setSideTab] = useState<'font' | 'layers'>('font');
+  const [fontSearch, setFontSearch] = useState('');
+  const [fontCategory, setFontCategory] = useState<'all' | DetectedFontStyleKind>('all');
+  const [showSpacingPop, setShowSpacingPop] = useState(false);
+  const [showOpacityPop, setShowOpacityPop] = useState(false);
+
+  // Floating font-style suggestion dropdown (opens ONLY when clicking a text box in Editable Template)
+  const [fontMenuAnchor, setFontMenuAnchor] = useState<{
+    layerId: string;
+    left: number;
+    top: number;
+  } | null>(null);
+
+  // Step 3 metadata
+  const [title, setTitle] = useState('');
+  const [categoryId, setCategoryId] = useState<string>(
+    categories[0]?.id ? String(categories[0].id) : ''
+  );
+  const [tier, setTier] = useState<'free' | 'premium'>('free');
+  const [priceDollars, setPriceDollars] = useState('0.00');
+  const [autoPrimarySuper, setAutoPrimarySuper] = useState('');
+  const [autoPrimarySub, setAutoPrimarySub] = useState('');
+  const [autoExtraCategories, setAutoExtraCategories] = useState<string[]>([]);
+  const [detectedText, setDetectedText] = useState('');
+  const [saving, setSaving] = useState<'draft' | 'published' | null>(null);
+
+  // Refs & viewport sizing (100% zoom always fits full template!)
+  const refViewportRef = useRef<HTMLDivElement>(null);
+  const editViewportRef = useRef<HTMLDivElement>(null);
+  const preview2BoxRef = useRef<HTMLDivElement>(null);
+  const preview3BoxRef = useRef<HTMLDivElement>(null);
+  const refFileInputRef = useRef<HTMLInputElement>(null);
+  const bgFileInputRef = useRef<HTMLInputElement>(null);
+  const inlineInputRef = useRef<HTMLInputElement>(null);
+
+  const [refViewSize, setRefViewSize] = useState({ w: 460, h: 560 });
+  const [editViewSize, setEditViewSize] = useState({ w: 540, h: 560 });
+  const [preview2Height, setPreview2Height] = useState(560);
+  const [preview3Height, setPreview3Height] = useState(520);
+
+  const dragStateRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    origLeft: number;
+    origTop: number;
+    moved: boolean;
+  } | null>(null);
+  const fontSearchInputRef = useRef<HTMLInputElement>(null);
+
+  // Load published Admin fonts on mount
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const res = await apiRequest<AdminFontRecord[]>('/api/admin/fonts');
+        if (!active) return;
+        const published = res.data.filter((f) => f.status === 'published');
+        setAdminFonts(published);
+        await preloadAdminFonts(published);
+      } catch {
+        // Gracefully ignore
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const observers: ResizeObserver[] = [];
+    const bind = (el: HTMLDivElement | null, cb: (w: number, h: number) => void) => {
+      if (!el) return;
+      const ro = new ResizeObserver((entries) => {
+        const rect = entries[0]?.contentRect;
+        if (rect && rect.width > 40 && rect.height > 40) {
+          cb(rect.width, rect.height);
+        }
+      });
+      ro.observe(el);
+      observers.push(ro);
+    };
+    bind(refViewportRef.current, (w, h) => setRefViewSize({ w, h }));
+    bind(editViewportRef.current, (w, h) => setEditViewSize({ w, h }));
+    bind(preview2BoxRef.current, (_w, h) => setPreview2Height(h));
+    bind(preview3BoxRef.current, (_w, h) => setPreview3Height(h));
+    return () => observers.forEach((ro) => ro.disconnect());
+  }, [step, cleanBgUrl]);
+
+  // Re-generate clean background PNG when using auto-erase mode
+  const eraseSignature = useMemo(
+    () =>
+      layers
+        .map((l) =>
+          l.origBox && l.eraseBg
+            ? `${l.origBox.x0},${l.origBox.y0},${l.origBox.x1},${l.origBox.y1}`
+            : ''
+        )
+        .filter(Boolean)
+        .join('|'),
+    [layers]
+  );
+
+  useEffect(() => {
+    if (customBgImgEl && natW > 0 && natH > 0) {
+      const c = document.createElement('canvas');
+      c.width = natW;
+      c.height = natH;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(customBgImgEl, 0, 0, natW, natH);
+        setCleanBgCanvas(c);
+        setCleanBgUrl(customBgUrl || c.toDataURL('image/png'));
+      }
+      return;
+    }
+    if (!sourceImgEl || natW <= 0 || natH <= 0) return;
+    const regions = layers
+      .filter((l) => l.origBox !== null)
+      .map((l) => ({
+        x0: l.origBox!.x0,
+        y0: l.origBox!.y0,
+        x1: l.origBox!.x1,
+        y1: l.origBox!.y1,
+        eraseBg: l.eraseBg,
+      }));
+    const bgCanvas = buildCleanBackgroundCanvas(sourceImgEl, natW, natH, regions);
+    setCleanBgCanvas(bgCanvas);
+    setCleanBgUrl(bgCanvas.toDataURL('image/png'));
+  }, [customBgImgEl, customBgUrl, sourceImgEl, natW, natH, eraseSignature]);
+
+  useEffect(() => {
+    if (editingLayerId) {
+      window.setTimeout(() => {
+        inlineInputRef.current?.focus();
+        inlineInputRef.current?.select();
+      }, 15);
+    }
+  }, [editingLayerId]);
+
+  const selectedLayer = useMemo(
+    () => layers.find((l) => l.id === selectedLayerId) ?? null,
+    [layers, selectedLayerId]
+  );
+
+  const uniqueAdminFonts = useMemo(() => {
+    const seen = new Set<string>();
+    const list: AdminFontRecord[] = [];
+    for (const f of adminFonts) {
+      if (!seen.has(f.family)) {
+        seen.add(f.family);
+        list.push(f);
+      }
+    }
+    return list.sort((a, b) => a.family.localeCompare(b.family));
+  }, [adminFonts]);
+
+  const filteredFonts = useMemo(() => {
+    const q = fontSearch.trim().toLowerCase();
+    return uniqueAdminFonts.filter((f) => {
+      if (fontCategory !== 'all' && classifyFontPill(f.family) !== fontCategory) {
+        return false;
+      }
+      if (q && !f.family.toLowerCase().includes(q) && !f.name.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [uniqueAdminFonts, fontCategory, fontSearch]);
+
+  const handleSelectReferenceFile = useCallback(async (file: File) => {
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    if (!['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+      setError('Reference image must be PNG, JPEG, or WEBP.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setError('Reference image exceeds 15 MB limit.');
+      return;
+    }
+    setError(null);
+    const localUrl = URL.createObjectURL(file);
+    try {
+      const imgEl = await loadHtmlImage(localUrl);
+      setUploadedFile(file);
+      setFileName(file.name);
+      setReferenceUrl(localUrl);
+      setSourceImgEl(imgEl);
+      setNatW(imgEl.naturalWidth || 1080);
+      setNatH(imgEl.naturalHeight || 1080);
+      setLayers([]);
+      setSelectedLayerId(null);
+    } catch {
+      setError('Could not load the selected Reference image.');
+    }
+  }, []);
+
+  const handleSelectBackgroundFile = useCallback(async (file: File) => {
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    if (!['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+      setError('Background image must be PNG, JPEG, or WEBP.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setError('Background image exceeds 15 MB limit.');
+      return;
+    }
+    setError(null);
+    const localUrl = URL.createObjectURL(file);
+    try {
+      const imgEl = await loadHtmlImage(localUrl);
+      setCustomBgFile(file);
+      setCustomBgName(file.name);
+      setCustomBgUrl(localUrl);
+      setCustomBgImgEl(imgEl);
+    } catch {
+      setError('Could not load the selected Background image.');
+    }
+  }, []);
+
+  const handleStartAnalysis = useCallback(async () => {
+    if (!uploadedFile || !referenceUrl) {
+      setError('Please upload a Reference Image first.');
+      return;
+    }
+    setError(null);
+    setProcessing(true);
+    setProcessLabel('Analyzing Reference Image…');
+    setProcessPct(6);
+
+    try {
+      let fontsToUse = adminFonts;
+      if (fontsToUse.length === 0) {
+        try {
+          const fRes = await apiRequest<AdminFontRecord[]>('/api/admin/fonts');
+          fontsToUse = fRes.data.filter((f) => f.status === 'published');
+          setAdminFonts(fontsToUse);
+        } catch {
+          fontsToUse = [];
+        }
+      }
+
+      const analysis = await analyzeTemplateForWizard(
+        referenceUrl,
+        fileName,
+        fontsToUse,
+        (label, pct) => {
+          setProcessLabel(label);
+          setProcessPct(pct);
+        },
+        customBgUrl || null
+      );
+
+      setNatW(analysis.width);
+      setNatH(analysis.height);
+      const preparedLayers = customBgFile
+        ? analysis.layers.map((l) => ({ ...l, eraseBg: false }))
+        : analysis.layers;
+      setLayers(preparedLayers);
+      setSelectedLayerId(preparedLayers[0]?.id ?? null);
+      setTitle(analysis.suggestedTitle);
+      setAutoPrimarySuper(analysis.primarySuperCategory);
+      setAutoPrimarySub(analysis.primarySubCategory);
+      setAutoExtraCategories(analysis.extraCategories);
+      setDetectedText(analysis.detectedText);
+
+      const matchedCat = categories.find((c) => {
+        const n = c.name.toLowerCase();
+        return (
+          n === analysis.primarySubCategory.toLowerCase() ||
+          n === analysis.primarySuperCategory.toLowerCase() ||
+          analysis.extraCategories.some((ec) => ec.toLowerCase() === n)
+        );
+      });
+      if (matchedCat) {
+        setCategoryId(String(matchedCat.id));
+      }
+      setStep(2);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to analyze Reference image.');
+    } finally {
+      setProcessing(false);
+    }
+  }, [uploadedFile, referenceUrl, fileName, adminFonts, customBgUrl, customBgFile, categories]);
+
+  const handleDropSlot = (slot: 'ref' | 'bg', e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDraggingSlot(null);
+    if (processing) return;
+    const f = e.dataTransfer.files?.[0];
+    if (!f) return;
+    if (slot === 'ref') void handleSelectReferenceFile(f);
+    else void handleSelectBackgroundFile(f);
+  };
+
+  const updateLayer = (id: string, patch: Partial<WizardTextLayer>) => {
+    setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  };
+
+  const deleteLayer = (id: string) => {
+    setLayers((prev) => {
+      const next = prev.filter((l) => l.id !== id);
+      if (selectedLayerId === id) setSelectedLayerId(next[0]?.id ?? null);
+      return next;
+    });
+    if (editingLayerId === id) setEditingLayerId(null);
+  };
+
+  const duplicateLayer = (layer: WizardTextLayer) => {
+    const newId = `text-layer-${Date.now()}`;
+    const copy: WizardTextLayer = {
+      ...layer,
+      id: newId,
+      left: Math.min(natW - 60, layer.left + 24),
+      top: Math.min(natH - 30, layer.top + 28),
+      origBox: null,
+      eraseBg: false,
+    };
+    setLayers((prev) => [...prev, copy]);
+    setSelectedLayerId(newId);
+    setPreview2Mode('composed');
+  };
+
+  const addStyledTextLayer = (preset: 'box' | 'heading' | 'subheading' | 'body') => {
+    const pickFont = (preferred: string[], fallback: string) =>
+      preferred.find((p) => uniqueAdminFonts.some((f) => f.family === p)) ??
+      uniqueAdminFonts[0]?.family ??
+      fallback;
+
+    const config =
+      preset === 'heading'
+        ? {
+            text: 'Add a heading',
+            fontFamily: pickFont(['Playfair Display', 'Pinyon Script', 'Cinzel'], 'Playfair Display'),
+            fontSize: Math.max(40, Math.round(natH * 0.06)),
+            fontWeight: '700',
+          }
+        : preset === 'subheading'
+        ? {
+            text: 'Add a subheading',
+            fontFamily: pickFont(['Cormorant Garamond', 'Lora', 'Manrope'], 'Cormorant Garamond'),
+            fontSize: Math.max(28, Math.round(natH * 0.036)),
+            fontWeight: '600',
+          }
+        : preset === 'body'
+        ? {
+            text: 'Add a little bit of body text',
+            fontFamily: pickFont(['Manrope', 'Poppins', 'Montserrat'], 'Manrope'),
+            fontSize: Math.max(20, Math.round(natH * 0.025)),
+            fontWeight: '400',
+          }
+        : {
+            text: 'Your text here',
+            fontFamily: pickFont(['Manrope', 'Poppins'], 'Manrope'),
+            fontSize: Math.max(24, Math.round(natH * 0.032)),
+            fontWeight: '400',
+          };
+
+    const newId = `text-layer-${Date.now()}`;
+    const newLayer: WizardTextLayer = {
+      id: newId,
+      text: config.text,
+      left: Math.round(natW * 0.18),
+      top: Math.round(natH * 0.44),
+      width: Math.round(natW * 0.64),
+      height: Math.round(config.fontSize * 1.2),
+      origBox: null,
+      eraseBg: false,
+      fontFamily: config.fontFamily,
+      fontSize: config.fontSize,
+      fontWeight: config.fontWeight,
+      fontStyle: 'normal',
+      textAlign: 'center',
+      fill: '#2c221e',
+      opacity: 1,
+      letterSpacing: 0,
+      uppercase: false,
+      underline: false,
+      confidence: 100,
+      styleKind: classifyFontPill(config.fontFamily),
+      matchedFonts: [],
+    };
+    setLayers((prev) => [...prev, newLayer]);
+    setSelectedLayerId(newId);
+    setEditingLayerId(newId);
+    setPreview2Mode('composed');
+  };
+
+  const applyFontToSelected = (family: string, weight?: string, style?: string) => {
+    if (!selectedLayer) return;
+    const match = adminFonts.find((f) => f.family === family);
+    updateLayer(selectedLayer.id, {
+      fontFamily: family,
+      fontWeight: weight ?? match?.weight ?? selectedLayer.fontWeight,
+      fontStyle: (style ?? match?.style) === 'italic' ? 'italic' : 'normal',
+    });
+  };
+
+  // Close floating font suggestion menu on Escape or step change
+  useEffect(() => {
+    setFontMenuAnchor(null);
+  }, [step]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFontMenuAnchor(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Build cropped mini Reference preview data URL for the clicked layer (so user sees Reference font right inside dropdown!)
+  const menuLayer = useMemo(
+    () => (fontMenuAnchor ? layers.find((l) => l.id === fontMenuAnchor.layerId) ?? null : null),
+    [fontMenuAnchor, layers]
+  );
+
+  const menuRefCropUrl = useMemo(() => {
+    if (!menuLayer?.origBox || !sourceImgEl) return null;
+    const { x0, y0, x1, y1 } = menuLayer.origBox;
+    const padX = Math.max(8, Math.round((x1 - x0) * 0.04));
+    const padY = Math.max(6, Math.round((y1 - y0) * 0.12));
+    const sx = Math.max(0, x0 - padX);
+    const sy = Math.max(0, y0 - padY);
+    const sw = Math.min(natW - sx, Math.max(10, x1 - x0 + padX * 2));
+    const sh = Math.min(natH - sy, Math.max(10, y1 - y0 + padY * 2));
+    const c = document.createElement('canvas');
+    c.width = Math.min(360, Math.round(sw));
+    c.height = Math.max(24, Math.round((sh / sw) * c.width));
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(sourceImgEl, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  }, [menuLayer, sourceImgEl, natW, natH]);
+
+  const handleBoxPointerDown = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    layer: WizardTextLayer
+  ) => {
+    if (editingLayerId === layer.id) return;
+    e.stopPropagation();
+    setSelectedLayerId(layer.id);
+    setShowSpacingPop(false);
+    setShowOpacityPop(false);
+    const container = preview2BoxRef.current;
+    if (!container) return;
+    dragStateRef.current = {
+      id: layer.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: layer.left,
+      origTop: layer.top,
+      moved: false,
+    };
+    (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+  };
+
+  const handleBoxPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const st = dragStateRef.current;
+    const container = preview2BoxRef.current;
+    if (!st || !container) return;
+    if (Math.hypot(e.clientX - st.startX, e.clientY - st.startY) > 4) {
+      st.moved = true;
+      setFontMenuAnchor(null);
+    }
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const dxNat = ((e.clientX - st.startX) / rect.width) * natW;
+    const dyNat = ((e.clientY - st.startY) / rect.height) * natH;
+    updateLayer(st.id, {
+      left: Math.max(0, Math.min(natW - 40, Math.round(st.origLeft + dxNat))),
+      top: Math.max(0, Math.min(natH - 20, Math.round(st.origTop + dyNat))),
+    });
+  };
+
+  const handleBoxPointerUp = (e: ReactPointerEvent<HTMLDivElement>, layer: WizardTextLayer) => {
+    const st = dragStateRef.current;
+    dragStateRef.current = null;
+    if (st && !st.moved && editingLayerId !== layer.id) {
+      // Open floating Reference-matched font style suggestion dropdown right beside clicked text box!
+      const rect = e.currentTarget.getBoundingClientRect();
+      const menuW = 264;
+      const menuH = 310;
+      const left = Math.max(12, Math.min(window.innerWidth - menuW - 12, rect.left));
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top =
+        spaceBelow >= menuH + 12
+          ? rect.bottom + 8
+          : Math.max(12, rect.top - menuH - 8);
+      setFontMenuAnchor({ layerId: layer.id, left, top });
+    }
+  };
+
+  const handleSave = async (targetStatus: 'draft' | 'published') => {
+    if (!title.trim()) {
+      setError('Please enter a template title.');
+      return;
+    }
+    if (!cleanBgCanvas || !uploadedFile) {
+      setError('Please upload a PNG image first.');
+      return;
+    }
+
+    setError(null);
+    setSaving(targetStatus);
+    try {
+      const baseSlug = fileName.replace(/\.[^.]+$/, '') || 'template';
+      let bgFile: File;
+      if (customBgFile) {
+        bgFile = customBgFile;
+      } else {
+        const bgBlob = await canvasToPngBlob(cleanBgCanvas);
+        if (!bgBlob) throw new Error('Could not export clean background image');
+        bgFile = new File([bgBlob], `${baseSlug}-bg.png`, { type: 'image/png' });
+      }
+      const uploadedBg = await uploadFile(bgFile, 'templates/originals');
+
+      const previewBlob = await renderComposedPreviewBlob(cleanBgCanvas, layers);
+      let finalPreviewUrl = uploadedBg.url;
+      if (previewBlob) {
+        const prevFile = new File([previewBlob], `${baseSlug}-preview.png`, { type: 'image/png' });
+        const uploadedPrev = await uploadFile(prevFile, 'templates/previews');
+        finalPreviewUrl = uploadedPrev.url;
+      }
+
+      const objects = layers.map((l) => ({
+        id: l.id,
+        type: 'textbox',
+        text: l.uppercase ? l.text.toUpperCase() : l.text,
+        left: l.left,
+        top: l.top,
+        width: l.width,
+        height: l.height,
+        angle: 0,
+        visible: true,
+        fontFamily: l.fontFamily,
+        fontSize: l.fontSize,
+        fontWeight: l.fontWeight,
+        fontStyle: l.fontStyle,
+        textAlign: l.textAlign,
+        fill: l.fill,
+        underline: Boolean(l.underline),
+        charSpacing: l.letterSpacing ? Math.round((l.letterSpacing / Math.max(12, l.fontSize)) * 1000) : 0,
+        opacity: l.opacity ?? 1,
+        permissions: {
+          editText: true,
+          changeFont: true,
+          changeFontSize: true,
+          changeColor: true,
+          move: true,
+          resize: true,
+          rotate: true,
+          delete: true,
+        },
+      }));
+
+      const designJson = JSON.stringify(
+        {
+          version: '1.0.0',
+          autoAnalyzed: true,
+          cleanBackground: true,
+          dimensions: { width: natW, height: natH },
+          background: { type: 'image', value: uploadedBg.url },
+          primarySuperCategory: autoPrimarySuper,
+          primarySubCategory: autoPrimarySub,
+          extraCategories: autoExtraCategories,
+          detectedText: detectedText.slice(0, 600),
+          objects,
+        },
+        null,
+        2
+      );
+
+      const priceCents = tier === 'free' ? 0 : Math.round(Number(priceDollars || '0') * 100);
+
+      await apiRequest('/api/admin/templates', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: title.trim(),
+          description: '',
+          categoryId: categoryId ? Number(categoryId) : null,
+          previewUrl: finalPreviewUrl,
+          originalAssetUrl: uploadedBg.url,
+          designJson,
+          width: natW,
+          height: natH,
+          tier,
+          priceCents,
+          status: targetStatus,
+        }),
+      });
+
+      await onSaved(
+        targetStatus === 'published'
+          ? `Template "${title.trim()}" published with ${layers.length} editable text boxes!`
+          : `Template "${title.trim()}" saved as draft.`
+      );
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Save failed'
+      );
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-slate-100">
+      {/* Studio Top Bar */}
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-5">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-xs font-bold text-white">
+              W
+            </div>
+            <div className="leading-tight">
+              <h2 className="text-sm font-semibold text-slate-900">Upload Template</h2>
+              <p className="text-[11px] text-slate-500">
+                {step === 1
+                  ? 'Upload Reference & Background PNGs'
+                  : step === 2
+                  ? 'Studio Editor · Match Admin fonts (No AI)'
+                  : 'Title, Category, Tier & Publish'}
+              </p>
+            </div>
+          </div>
+
+          <div className="hidden items-center gap-1.5 md:flex">
+            {[
+              { num: 1 as const, label: 'Upload PNG' },
+              { num: 2 as const, label: 'Design Studio' },
+              { num: 3 as const, label: 'Publish' },
+            ].map((s, idx) => {
+              const active = step === s.num;
+              const done = step > s.num;
+              return (
+                <div key={s.num} className="flex items-center gap-1.5">
+                  <div
+                    className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                      active
+                        ? 'bg-violet-600 text-white'
+                        : done
+                        ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                        : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white/20 text-[10px]">
+                      {done ? <Check className="h-3 w-3" /> : s.num}
+                    </span>
+                    <span>{s.label}</span>
+                  </div>
+                  {idx < 2 && <div className="h-px w-3 bg-slate-200" />}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {step > 1 && (
+            <button
+              type="button"
+              disabled={Boolean(saving)}
+              onClick={() => {
+                setEditingLayerId(null);
+                setStep(step === 3 ? 2 : 1);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={processing || Boolean(saving)}
+            onClick={onClose}
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            Cancel
+          </button>
+
+          {step === 1 && (
+            <button
+              type="button"
+              disabled={!uploadedFile || processing}
+              onClick={() => void handleStartAnalysis()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
+            >
+              {processing ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Analyzing…
+                </>
+              ) : (
+                <>
+                  Next: Open Studio
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </>
+              )}
+            </button>
+          )}
+
+          {step === 2 && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingLayerId(null);
+                setStep(3);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-violet-700"
+            >
+              Next
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {step === 3 && (
+            <>
+              <button
+                type="button"
+                disabled={Boolean(saving)}
+                onClick={() => void handleSave('draft')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-4 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-60"
+              >
+                {saving === 'draft' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Draft
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(saving)}
+                onClick={() => void handleSave('published')}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
+              >
+                {saving === 'published' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Publish
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+
+      {error && (
+        <div className="mx-4 mt-3 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-700">
+          <span>{error}</span>
+          <button type="button" onClick={() => setError(null)} className="text-red-500 hover:text-red-700">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* STEP 1: Two Side-by-Side Upload Boxes (Reference + Background) */}
+      {step === 1 && (
+        <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
+          <div className="w-full max-w-4xl space-y-4">
+            <div className="grid gap-5 md:grid-cols-2">
+              {/* Slot 1: Reference Image */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDraggingSlot('ref');
+                }}
+                onDragLeave={() => setDraggingSlot(null)}
+                onDrop={(e) => handleDropSlot('ref', e)}
+                className={`flex flex-col overflow-hidden rounded-2xl border-2 border-dashed bg-white shadow-sm transition ${
+                  draggingSlot === 'ref'
+                    ? 'border-violet-500 bg-violet-50/50'
+                    : referenceUrl
+                    ? 'border-emerald-300'
+                    : 'border-slate-300 hover:border-violet-400'
+                }`}
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-5 w-5 items-center justify-center rounded bg-slate-900 text-[10px] font-bold text-white">
+                      1
+                    </span>
+                    <span className="text-xs font-semibold text-slate-900">Reference Image</span>
+                    <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
+                      Required
+                    </span>
+                  </div>
+                  {referenceUrl && (
+                    <button
+                      type="button"
+                      disabled={processing}
+                      onClick={() => {
+                        setUploadedFile(null);
+                        setFileName('');
+                        setReferenceUrl('');
+                        setSourceImgEl(null);
+                      }}
+                      className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  onClick={() => !processing && refFileInputRef.current?.click()}
+                  className="flex min-h-[340px] flex-1 cursor-pointer flex-col items-center justify-center p-6 text-center"
+                >
+                  {referenceUrl ? (
+                    <>
+                      <img
+                        src={referenceUrl}
+                        alt="Reference preview"
+                        className="max-h-[260px] w-auto rounded-lg object-contain shadow-md"
+                      />
+                      <p className="mt-3 max-w-full truncate text-xs font-medium text-slate-800">
+                        {fileName}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {natW} × {natH} px · Click to replace
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                        <Upload className="h-5 w-5" />
+                      </div>
+                      <p className="mt-3 text-sm font-semibold text-slate-800">
+                        Upload Reference PNG
+                      </p>
+                      <p className="mt-1 max-w-[260px] text-xs text-slate-500">
+                        Finished card <strong>with text &amp; background</strong>. Code reads text
+                        &amp; matches your Admin fonts.
+                      </p>
+                      <span className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white">
+                        <Upload className="h-3.5 w-3.5" />
+                        Choose Reference Image
+                      </span>
+                    </>
+                  )}
+                </div>
+                <input
+                  ref={refFileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleSelectReferenceFile(f);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
+
+              {/* Slot 2: Clean Background Image */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDraggingSlot('bg');
+                }}
+                onDragLeave={() => setDraggingSlot(null)}
+                onDrop={(e) => handleDropSlot('bg', e)}
+                className={`flex flex-col overflow-hidden rounded-2xl border-2 border-dashed bg-white shadow-sm transition ${
+                  draggingSlot === 'bg'
+                    ? 'border-violet-500 bg-violet-50/50'
+                    : customBgUrl
+                    ? 'border-emerald-300'
+                    : 'border-slate-300 hover:border-violet-400'
+                }`}
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-5 w-5 items-center justify-center rounded bg-violet-600 text-[10px] font-bold text-white">
+                      2
+                    </span>
+                    <span className="text-xs font-semibold text-slate-900">Background Image</span>
+                    <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                      Optional · Best Quality
+                    </span>
+                  </div>
+                  {customBgUrl && (
+                    <button
+                      type="button"
+                      disabled={processing}
+                      onClick={() => {
+                        setCustomBgFile(null);
+                        setCustomBgName('');
+                        setCustomBgUrl('');
+                        setCustomBgImgEl(null);
+                      }}
+                      className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  onClick={() => !processing && bgFileInputRef.current?.click()}
+                  className="flex min-h-[340px] flex-1 cursor-pointer flex-col items-center justify-center p-6 text-center"
+                >
+                  {customBgUrl ? (
+                    <>
+                      <img
+                        src={customBgUrl}
+                        alt="Background preview"
+                        className="max-h-[260px] w-auto rounded-lg object-contain shadow-md"
+                      />
+                      <p className="mt-3 max-w-full truncate text-xs font-medium text-slate-800">
+                        {customBgName}
+                      </p>
+                      <p className="text-[11px] font-medium text-emerald-700">
+                        Clean background ready · Click to replace
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                        <ImageIcon className="h-5 w-5" />
+                      </div>
+                      <p className="mt-3 text-sm font-semibold text-slate-800">
+                        Upload Background PNG
+                      </p>
+                      <p className="mt-1 max-w-[270px] text-xs text-slate-500">
+                        Same design <strong>without text</strong> (flowers/art only). Leave empty
+                        to auto-erase text with code.
+                      </p>
+                      <span className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                        <Upload className="h-3.5 w-3.5" />
+                        Choose Background Image
+                      </span>
+                    </>
+                  )}
+                </div>
+                <input
+                  ref={bgFileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleSelectBackgroundFile(f);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
+            </div>
+
+            {processing ? (
+              <div className="rounded-xl border border-violet-200 bg-white px-5 py-3.5 shadow-sm">
+                <div className="flex items-center justify-between text-xs font-semibold text-violet-800">
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {processLabel}
+                  </span>
+                  <span>{processPct}%</span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-violet-100">
+                  <div
+                    className="h-full rounded-full bg-violet-600 transition-all duration-300"
+                    style={{ width: `${processPct}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600">
+                <span>
+                  {customBgUrl
+                    ? 'Both images loaded — pure-code diff will isolate every line accurately!'
+                    : 'Tip: Upload a clean Background Image for exact zero-patch results.'}
+                </span>
+                <span className="font-medium text-slate-500">
+                  {uniqueAdminFonts.length} Admin fonts ready · PNG / JPEG / WEBP · Max 15 MB
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* STEP 2: Full-Screen Canva-Style Studio */}
+      {step === 2 && (
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          {/* LEFT SIDEBAR — Search, + Add a text box, Default text styles, Font / Layers tabs */}
+          <aside className="flex w-[280px] shrink-0 flex-col border-r border-slate-200 bg-white">
+            {/* Search & Add Text CTA */}
+            <div className="space-y-3 border-b border-slate-100 p-3.5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  ref={fontSearchInputRef}
+                  value={fontSearch}
+                  onChange={(e) => {
+                    setFontSearch(e.target.value);
+                    setSideTab('font');
+                  }}
+                  placeholder="Search fonts and combinations"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-violet-400 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => addStyledTextLayer('box')}
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-violet-700"
+              >
+                <Type className="h-3.5 w-3.5" />
+                Add a text box
+              </button>
+
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-semibold text-slate-500">Default text styles</p>
+                <button
+                  type="button"
+                  onClick={() => addStyledTextLayer('heading')}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-base font-bold text-slate-900 hover:border-violet-300 hover:bg-violet-50/40"
+                >
+                  Add a heading
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addStyledTextLayer('subheading')}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-800 hover:border-violet-300 hover:bg-violet-50/40"
+                >
+                  Add a subheading
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addStyledTextLayer('body')}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-left text-[11px] text-slate-600 hover:border-violet-300 hover:bg-violet-50/40"
+                >
+                  Add a little bit of body text
+                </button>
+              </div>
+            </div>
+
+            {/* Tabs: Font | Layers */}
+            <div className="grid grid-cols-2 border-b border-slate-200 px-2 pt-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setSideTab('font')}
+                className={`border-b-2 py-2.5 transition ${
+                  sideTab === 'font'
+                    ? 'border-violet-600 text-violet-700'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Font
+              </button>
+              <button
+                type="button"
+                onClick={() => setSideTab('layers')}
+                className={`border-b-2 py-2.5 transition ${
+                  sideTab === 'layers'
+                    ? 'border-violet-600 text-violet-700'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Layers ({layers.length})
+              </button>
+            </div>
+
+            {/* Sidebar Tab Content */}
+            <div className="flex-1 overflow-y-auto p-3">
+              {sideTab === 'font' ? (
+                <div className="space-y-3">
+                  {/* Style Filter Pills */}
+                  <div className="flex gap-1.5 overflow-x-auto pb-1">
+                    {(
+                      [
+                        { id: 'all', label: 'All' },
+                        { id: 'calligraphy', label: 'Calligraphy' },
+                        { id: 'cursive', label: 'Cursive' },
+                        { id: 'serif', label: 'Serif' },
+                        { id: 'sans', label: 'Sans' },
+                        { id: 'display', label: 'Display' },
+                      ] as const
+                    ).map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setFontCategory(cat.id)}
+                        className={`shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-medium transition ${
+                          fontCategory === cat.id
+                            ? 'border-violet-600 bg-violet-50 text-violet-700'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Code-Matched Similar Admin Fonts (for currently selected layer) */}
+                  {selectedLayer && selectedLayer.matchedFonts.length > 0 && !fontSearch && (
+                    <div className="space-y-1">
+                      <p className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                        <span>Similar Admin fonts</span>
+                        <span className="text-[10px] font-normal text-violet-600">
+                          {STYLE_LABELS[selectedLayer.styleKind]}
+                        </span>
+                      </p>
+                      <div className="space-y-0.5">
+                        {selectedLayer.matchedFonts.map((cand) => {
+                          const active = selectedLayer.fontFamily === cand.font.family;
+                          return (
+                            <button
+                              key={`match-${cand.font.id}`}
+                              type="button"
+                              onClick={() =>
+                                applyFontToSelected(
+                                  cand.font.family,
+                                  cand.font.weight,
+                                  cand.font.style
+                                )
+                              }
+                              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition ${
+                                active
+                                  ? 'bg-violet-50 text-violet-900'
+                                  : 'hover:bg-slate-50 text-slate-800'
+                              }`}
+                            >
+                              <span
+                                style={{ fontFamily: `"${cand.font.family}", sans-serif` }}
+                                className="truncate text-[16px] leading-tight"
+                              >
+                                {cand.font.family}
+                              </span>
+                              <span className="ml-2 flex shrink-0 items-center gap-1 text-[10.5px] font-semibold text-slate-400">
+                                {cand.score}%
+                                {active && <Check className="h-3.5 w-3.5 text-violet-600" />}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Full Admin Fonts List */}
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-semibold text-slate-500">
+                      Admin fonts ({filteredFonts.length})
+                    </p>
+                    <div className="space-y-0.5">
+                      {filteredFonts.map((font) => {
+                        const active = selectedLayer?.fontFamily === font.family;
+                        return (
+                          <button
+                            key={font.id}
+                            type="button"
+                            disabled={!selectedLayer}
+                            onClick={() =>
+                              applyFontToSelected(font.family, font.weight, font.style)
+                            }
+                            className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition disabled:opacity-50 ${
+                              active
+                                ? 'bg-violet-50 text-violet-900'
+                                : 'text-slate-800 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span
+                              style={{ fontFamily: `"${font.family}", sans-serif` }}
+                              className="truncate text-[16px] leading-tight"
+                            >
+                              {font.family}
+                            </span>
+                            {active && (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-violet-600" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {layers.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-slate-400">
+                      No text boxes yet. Click <strong>Add a text box</strong> above.
+                    </p>
+                  ) : (
+                    layers.map((layer, idx) => {
+                      const active = layer.id === selectedLayerId;
+                      return (
+                        <div
+                          key={layer.id}
+                          onClick={() => setSelectedLayerId(layer.id)}
+                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs transition ${
+                            active
+                              ? 'border-violet-300 bg-violet-50'
+                              : 'border-slate-200 bg-white hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                                active
+                                  ? 'bg-violet-600 text-white'
+                                  : 'bg-slate-200 text-slate-700'
+                              }`}
+                            >
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-slate-900">
+                                {layer.text || '(empty)'}
+                              </p>
+                              <p className="truncate text-[10px] text-slate-500">
+                                {layer.fontFamily} · {STYLE_LABELS[layer.styleKind]}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              deleteLayer(layer.id);
+                            }}
+                            className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                            title="Delete layer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+
+                  {selectedLayer?.origBox && !customBgFile && (
+                    <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={selectedLayer.eraseBg}
+                        onChange={(e) =>
+                          updateLayer(selectedLayer.id, { eraseBg: e.target.checked })
+                        }
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-violet-600"
+                      />
+                      Erase original text behind selected box
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+          </aside>
+
+          {/* MAIN WORKSPACE — Floating Formatting Toolbar + Two Side-by-Side Full-Height Cards */}
+          <main className="flex min-w-0 flex-1 flex-col bg-slate-100">
+            {/* Floating Canva-Style Formatting Toolbar */}
+            <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 px-4 pt-3 pb-2">
+              <div className="relative flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 shadow-sm">
+                {/* Font family pill */}
+                <button
+                  type="button"
+                  disabled={!selectedLayer}
+                  onClick={() => setSideTab('font')}
+                  className="max-w-[140px] truncate rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-40"
+                  title="Choose Admin font"
+                >
+                  {selectedLayer?.fontFamily ?? 'Select text'}
+                </button>
+
+                <div className="mx-1 h-5 w-px bg-slate-200" />
+
+                {/* Font size stepper */}
+                <div className="flex items-center rounded-md border border-slate-200">
+                  <button
+                    type="button"
+                    disabled={!selectedLayer}
+                    onClick={() =>
+                      selectedLayer &&
+                      updateLayer(selectedLayer.id, {
+                        fontSize: Math.max(8, selectedLayer.fontSize - 2),
+                      })
+                    }
+                    className="px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min={8}
+                    max={280}
+                    disabled={!selectedLayer}
+                    value={selectedLayer?.fontSize ?? 32}
+                    onChange={(e) =>
+                      selectedLayer &&
+                      updateLayer(selectedLayer.id, {
+                        fontSize: Math.max(8, Math.min(280, Number(e.target.value) || 24)),
+                      })
+                    }
+                    className="w-12 border-x border-slate-200 py-1 text-center text-xs font-semibold text-slate-900 focus:outline-none disabled:opacity-40"
+                  />
+                  <button
+                    type="button"
+                    disabled={!selectedLayer}
+                    onClick={() =>
+                      selectedLayer &&
+                      updateLayer(selectedLayer.id, {
+                        fontSize: Math.min(280, selectedLayer.fontSize + 2),
+                      })
+                    }
+                    className="px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    +
+                  </button>
+                </div>
+
+                {/* Text Color */}
+                <label
+                  className={`flex h-7 w-7 cursor-pointer flex-col items-center justify-center rounded-md hover:bg-slate-100 ${
+                    !selectedLayer ? 'pointer-events-none opacity-40' : ''
+                  }`}
+                  title="Text color"
+                >
+                  <span className="text-xs font-bold leading-none text-slate-800">A</span>
+                  <span
+                    className="mt-0.5 h-1 w-4 rounded-full"
+                    style={{ backgroundColor: selectedLayer?.fill ?? '#111827' }}
+                  />
+                  <input
+                    type="color"
+                    className="sr-only"
+                    value={selectedLayer?.fill ?? '#111827'}
+                    onChange={(e) =>
+                      selectedLayer && updateLayer(selectedLayer.id, { fill: e.target.value })
+                    }
+                  />
+                </label>
+
+                <div className="mx-0.5 h-5 w-px bg-slate-200" />
+
+                {/* Bold */}
+                <button
+                  type="button"
+                  disabled={!selectedLayer}
+                  onClick={() =>
+                    selectedLayer &&
+                    updateLayer(selectedLayer.id, {
+                      fontWeight: Number(selectedLayer.fontWeight) >= 700 ? '400' : '700',
+                    })
+                  }
+                  className={`rounded-md p-1.5 disabled:opacity-40 ${
+                    selectedLayer && Number(selectedLayer.fontWeight) >= 700
+                      ? 'bg-violet-100 text-violet-700'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                  title="Bold"
+                >
+                  <Bold className="h-3.5 w-3.5" />
+                </button>
+
+                {/* Italic */}
+                <button
+                  type="button"
+                  disabled={!selectedLayer}
+                  onClick={() =>
+                    selectedLayer &&
+                    updateLayer(selectedLayer.id, {
+                      fontStyle: selectedLayer.fontStyle === 'italic' ? 'normal' : 'italic',
+                    })
+                  }
+                  className={`rounded-md p-1.5 disabled:opacity-40 ${
+                    selectedLayer?.fontStyle === 'italic'
+                      ? 'bg-violet-100 text-violet-700'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                  title="Italic"
+                >
+                  <Italic className="h-3.5 w-3.5" />
+                </button>
+
+                {/* Underline */}
+                <button
+                  type="button"
+                  disabled={!selectedLayer}
+                  onClick={() =>
+                    selectedLayer &&
+                    updateLayer(selectedLayer.id, { underline: !selectedLayer.underline })
+                  }
+                  className={`rounded-md p-1.5 disabled:opacity-40 ${
+                    selectedLayer?.underline
+                      ? 'bg-violet-100 text-violet-700'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                  title="Underline"
+                >
+                  <Underline className="h-3.5 w-3.5" />
+                </button>
+
+                {/* Uppercase */}
+                <button
+                  type="button"
+                  disabled={!selectedLayer}
+                  onClick={() =>
+                    selectedLayer &&
+                    updateLayer(selectedLayer.id, { uppercase: !selectedLayer.uppercase })
+                  }
+                  className={`rounded-md px-1.5 py-1 text-[11px] font-bold disabled:opacity-40 ${
+                    selectedLayer?.uppercase
+                      ? 'bg-violet-100 text-violet-700'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                  title="Uppercase"
+                >
+                  aA
+                </button>
+
+                {/* Alignment */}
+                <div className="mx-0.5 h-5 w-px bg-slate-200" />
+                {(
+                  [
+                    { val: 'left', icon: AlignLeft },
+                    { val: 'center', icon: AlignCenter },
+                    { val: 'right', icon: AlignRight },
+                  ] as const
+                ).map(({ val, icon: Icon }) => (
+                  <button
+                    key={val}
+                    type="button"
+                    disabled={!selectedLayer}
+                    onClick={() =>
+                      selectedLayer && updateLayer(selectedLayer.id, { textAlign: val })
+                    }
+                    className={`rounded-md p-1.5 disabled:opacity-40 ${
+                      selectedLayer?.textAlign === val
+                        ? 'bg-violet-100 text-violet-700'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                    title={`Align ${val}`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </button>
+                ))}
+
+                {/* Letter Spacing Popover */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    disabled={!selectedLayer}
+                    onClick={() => {
+                      setShowSpacingPop((v) => !v);
+                      setShowOpacityPop(false);
+                    }}
+                    className={`rounded-md p-1.5 disabled:opacity-40 ${
+                      showSpacingPop
+                        ? 'bg-violet-100 text-violet-700'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                    title="Letter spacing"
+                  >
+                    <MoveHorizontal className="h-3.5 w-3.5" />
+                  </button>
+                  {showSpacingPop && selectedLayer && (
+                    <div className="absolute right-0 top-9 z-30 w-48 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+                      <div className="flex justify-between text-[11px] font-medium text-slate-600">
+                        <span>Letter spacing</span>
+                        <span>{selectedLayer.letterSpacing ?? 0}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-2}
+                        max={20}
+                        step={0.5}
+                        value={selectedLayer.letterSpacing ?? 0}
+                        onChange={(e) =>
+                          updateLayer(selectedLayer.id, {
+                            letterSpacing: Number(e.target.value),
+                          })
+                        }
+                        className="mt-1.5 w-full accent-violet-600"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Opacity Popover */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    disabled={!selectedLayer}
+                    onClick={() => {
+                      setShowOpacityPop((v) => !v);
+                      setShowSpacingPop(false);
+                    }}
+                    className={`rounded-md px-1.5 py-1 text-[10.5px] font-semibold disabled:opacity-40 ${
+                      showOpacityPop
+                        ? 'bg-violet-100 text-violet-700'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                    title="Opacity"
+                  >
+                    {Math.round((selectedLayer?.opacity ?? 1) * 100)}%
+                  </button>
+                  {showOpacityPop && selectedLayer && (
+                    <div className="absolute right-0 top-9 z-30 w-48 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+                      <div className="flex justify-between text-[11px] font-medium text-slate-600">
+                        <span>Opacity</span>
+                        <span>{Math.round((selectedLayer.opacity ?? 1) * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={1}
+                        step={0.05}
+                        value={selectedLayer.opacity ?? 1}
+                        onChange={(e) =>
+                          updateLayer(selectedLayer.id, { opacity: Number(e.target.value) })
+                        }
+                        className="mt-1.5 w-full accent-violet-600"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="mx-0.5 h-5 w-px bg-slate-200" />
+
+                {/* Duplicate & Delete */}
+                <button
+                  type="button"
+                  disabled={!selectedLayer}
+                  onClick={() => selectedLayer && duplicateLayer(selectedLayer)}
+                  className="rounded-md p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                  title="Duplicate text box"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!selectedLayer}
+                  onClick={() => selectedLayer && deleteLayer(selectedLayer.id)}
+                  className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                  title="Delete text box"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Dual Side-by-Side Full-Height Cards (Reference + Editable) */}
+            <div className="grid min-h-0 flex-1 gap-4 px-4 pb-3 lg:grid-cols-2">
+              {/* Card 1: Reference Image */}
+              <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white/60">
+                <div className="flex shrink-0 items-center justify-between border-b border-slate-200/80 bg-white px-3 py-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                      1
+                    </span>
+                    <span className="text-xs font-semibold text-slate-800">Reference Image</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 text-[10.5px] font-semibold text-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => setRefZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+                        className="rounded-l-md px-2 py-0.5 hover:bg-slate-200/70"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRefZoom(1)}
+                        className="min-w-[40px] border-x border-slate-200 px-1 py-0.5 text-center hover:bg-slate-200/70"
+                        title="Fit full template (100%)"
+                      >
+                        {Math.round(refZoom * 100)}%
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRefZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
+                        className="rounded-r-md px-2 py-0.5 hover:bg-slate-200/70"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowRefBoxes((v) => !v)}
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium ${
+                        showRefBoxes
+                          ? 'bg-violet-50 text-violet-700'
+                          : 'text-slate-500 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Eye className="h-3 w-3" />
+                      {showRefBoxes ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
+                </div>
+
+                <div ref={refViewportRef} className="min-h-0 flex-1 overflow-auto p-2">
+                  <div className="flex min-h-full min-w-full items-center justify-center">
+                    {(() => {
+                      const fit = Math.min(
+                        Math.max(0.05, (refViewSize.w - 16) / Math.max(1, natW)),
+                        Math.max(0.05, (refViewSize.h - 16) / Math.max(1, natH))
+                      );
+                      const dispW = Math.max(80, Math.round(natW * fit * refZoom));
+                      const dispH = Math.max(80, Math.round(natH * fit * refZoom));
+                      return (
+                        <div
+                          className="relative shrink-0 overflow-hidden bg-white shadow-md"
+                          style={{ width: `${dispW}px`, height: `${dispH}px` }}
+                        >
+                          {referenceUrl && (
+                            <img
+                              src={referenceUrl}
+                              alt="Reference preview"
+                              className="block h-full w-full object-contain select-none"
+                              draggable={false}
+                            />
+                          )}
+                          {showRefBoxes &&
+                            layers.map((layer, idx) => {
+                              if (!layer.origBox) return null;
+                              const isSelected = layer.id === selectedLayerId;
+                              return (
+                                <button
+                                  key={layer.id}
+                                  type="button"
+                                  onClick={() => setSelectedLayerId(layer.id)}
+                                  className={`absolute border transition ${
+                                    isSelected
+                                      ? 'border-violet-600 bg-violet-500/15 ring-1 ring-violet-500'
+                                      : 'border-amber-500/80 bg-amber-400/10 hover:border-violet-500'
+                                  }`}
+                                  style={{
+                                    left: `${(layer.origBox.x0 / natW) * 100}%`,
+                                    top: `${(layer.origBox.y0 / natH) * 100}%`,
+                                    width: `${((layer.origBox.x1 - layer.origBox.x0) / natW) * 100}%`,
+                                    height: `${((layer.origBox.y1 - layer.origBox.y0) / natH) * 100}%`,
+                                  }}
+                                >
+                                  <span className="absolute -left-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-violet-600 text-[9px] font-bold text-white shadow">
+                                    {idx + 1}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: Editable Preview (Clean Background + Inline Editable Text Boxes) */}
+              <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-violet-200 bg-white/60">
+                <div className="flex shrink-0 items-center justify-between border-b border-violet-100 bg-white px-3 py-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                      2
+                    </span>
+                    <span className="text-xs font-semibold text-slate-800">
+                      {preview2Mode === 'bg-only' ? 'Background Only' : 'Editable Template'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 text-[10.5px] font-semibold text-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => setEditZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+                        className="rounded-l-md px-2 py-0.5 hover:bg-slate-200/70"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditZoom(1)}
+                        className="min-w-[40px] border-x border-slate-200 px-1 py-0.5 text-center hover:bg-slate-200/70"
+                        title="Fit full template (100%)"
+                      >
+                        {Math.round(editZoom * 100)}%
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
+                        className="rounded-r-md px-2 py-0.5 hover:bg-slate-200/70"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 text-[10.5px] font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setPreview2Mode('composed')}
+                        className={`rounded px-2 py-0.5 ${
+                          preview2Mode === 'composed'
+                            ? 'bg-white text-violet-700 shadow-xs'
+                            : 'text-slate-600'
+                        }`}
+                      >
+                        With Text
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreview2Mode('bg-only')}
+                        className={`rounded px-2 py-0.5 ${
+                          preview2Mode === 'bg-only'
+                            ? 'bg-white text-violet-700 shadow-xs'
+                            : 'text-slate-600'
+                        }`}
+                      >
+                        BG Only
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  ref={editViewportRef}
+                  className="min-h-0 flex-1 overflow-auto p-2"
+                  onClick={() => {
+                    setEditingLayerId(null);
+                    setFontMenuAnchor(null);
+                    setShowSpacingPop(false);
+                    setShowOpacityPop(false);
+                  }}
+                >
+                  <div className="flex min-h-full min-w-full items-center justify-center">
+                    {(() => {
+                      const fit = Math.min(
+                        Math.max(0.05, (editViewSize.w - 16) / Math.max(1, natW)),
+                        Math.max(0.05, (editViewSize.h - 16) / Math.max(1, natH))
+                      );
+                      const dispW = Math.max(80, Math.round(natW * fit * editZoom));
+                      const dispH = Math.max(80, Math.round(natH * fit * editZoom));
+                      const scaleFactor = (dispH || preview2Height) / Math.max(1, natH);
+                      return (
+                        <div
+                          ref={preview2BoxRef}
+                          className="relative shrink-0 overflow-hidden bg-white shadow-md"
+                          style={{ width: `${dispW}px`, height: `${dispH}px` }}
+                        >
+                          {cleanBgUrl ? (
+                            <img
+                              src={cleanBgUrl}
+                              alt="Editable template background"
+                              className="block h-full w-full object-contain select-none"
+                              draggable={false}
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">
+                              Preparing background…
+                            </div>
+                          )}
+
+                          {preview2Mode === 'composed' &&
+                            layers.map((layer) => {
+                              const isSelected = layer.id === selectedLayerId;
+                              const isEditing = layer.id === editingLayerId;
+                              const scaledFontPx = Math.max(6, layer.fontSize * scaleFactor);
+                              const scaledSpacing = (layer.letterSpacing ?? 0) * scaleFactor;
+                              const displayText = layer.uppercase
+                                ? layer.text.toUpperCase()
+                                : layer.text;
+
+                              return (
+                                <div
+                                  key={layer.id}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onPointerDown={(e) => handleBoxPointerDown(e, layer)}
+                                  onPointerMove={handleBoxPointerMove}
+                                  onPointerUp={(e) => handleBoxPointerUp(e, layer)}
+                                  onDoubleClick={(e) => {
+                                    e.stopPropagation();
+                                    setFontMenuAnchor(null);
+                                    setSelectedLayerId(layer.id);
+                                    setEditingLayerId(layer.id);
+                                  }}
+                                  className={`absolute leading-[1.15] ${
+                                    isEditing ? 'cursor-text' : 'cursor-move select-none'
+                                  } ${
+                                    layer.text.includes('\n')
+                                      ? 'whitespace-pre-wrap'
+                                      : 'whitespace-nowrap'
+                                  } ${
+                                    isSelected
+                                      ? 'rounded-sm border border-violet-600 ring-1 ring-violet-400/50'
+                                      : 'border border-transparent hover:border-dashed hover:border-violet-400'
+                                  }`}
+                                  style={{
+                                    left: `${(layer.left / natW) * 100}%`,
+                                    top: `${(layer.top / natH) * 100}%`,
+                                    minWidth: `${(layer.width / natW) * 100}%`,
+                                    color: layer.fill,
+                                    opacity: layer.opacity ?? 1,
+                                    fontFamily: `"${layer.fontFamily}", sans-serif`,
+                                    fontWeight: Number(layer.fontWeight) || 400,
+                                    fontStyle: layer.fontStyle,
+                                    textAlign: layer.textAlign,
+                                    textDecoration: layer.underline ? 'underline' : 'none',
+                                    letterSpacing: `${scaledSpacing}px`,
+                                    fontSize: `${scaledFontPx}px`,
+                                  }}
+                                  title="Drag to move · Double-click to edit text inline"
+                                >
+                                  {isEditing ? (
+                                    <input
+                                      ref={inlineInputRef}
+                                      value={layer.text}
+                                      onChange={(e) =>
+                                        updateLayer(layer.id, { text: e.target.value })
+                                      }
+                                      onBlur={() => setEditingLayerId(null)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === 'Escape') {
+                                          setEditingLayerId(null);
+                                        }
+                                      }}
+                                      style={{
+                                        color: layer.fill,
+                                        fontFamily: `"${layer.fontFamily}", sans-serif`,
+                                        fontWeight: Number(layer.fontWeight) || 400,
+                                        fontStyle: layer.fontStyle,
+                                        textAlign: layer.textAlign,
+                                        letterSpacing: `${scaledSpacing}px`,
+                                        fontSize: `${scaledFontPx}px`,
+                                        width: '100%',
+                                        minWidth: '120px',
+                                      }}
+                                      className="bg-white/70 outline-none"
+                                    />
+                                  ) : (
+                                    displayText
+                                  )}
+                                </div>
+                              );
+                            })}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      )}
+
+      {/* STEP 3: Left = Title, Category, Tier | Right = Final Preview */}
+      {step === 3 && (
+        <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
+          <div className="grid w-full max-w-5xl gap-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:grid-cols-12">
+            {/* Left: Title, Category, Tier */}
+            <div className="space-y-4 lg:col-span-5">
+              <h3 className="text-sm font-semibold text-slate-900">Template Details</h3>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Title</label>
+                <input
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Floral Dinner Party Invitation"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Category</label>
+                <select
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
+                >
+                  <option value="">Uncategorized</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">Tier</label>
+                  <select
+                    value={tier}
+                    onChange={(e) => setTier(e.target.value as 'free' | 'premium')}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
+                  >
+                    <option value="free">Free</option>
+                    <option value="premium">Premium</option>
+                  </select>
+                </div>
+                {tier === 'premium' && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700">Price (USD)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={priceDollars}
+                      onChange={(e) => setPriceDollars(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {autoPrimarySuper && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+                    <Layers className="h-3.5 w-3.5" />
+                    Auto-matched categories
+                  </span>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <span className="rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-semibold text-white">
+                      {autoPrimarySuper} › {autoPrimarySub}
+                    </span>
+                    {autoExtraCategories.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() =>
+                          setAutoExtraCategories((prev) => prev.filter((item) => item !== cat))
+                        }
+                        className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-white px-2 py-0.5 text-[11px] font-medium text-emerald-800 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                      >
+                        <span>+{cat}</span>
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 space-y-1">
+                <p className="font-semibold text-slate-800">
+                  {layers.length} editable text layer{layers.length === 1 ? '' : 's'} · {natW} ×{' '}
+                  {natH} px
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Clean background PNG saved separately from editable Admin-font text layers (zero
+                  patch rectangles).
+                </p>
+              </div>
+            </div>
+
+            {/* Right: Final Preview 2 */}
+            <div className="flex flex-col items-center justify-center rounded-xl bg-slate-100 p-4 lg:col-span-7">
+              <div
+                ref={preview3BoxRef}
+                className="relative overflow-hidden rounded-lg bg-white shadow-lg"
+                style={{ maxHeight: '520px', aspectRatio: `${natW} / ${natH}` }}
+              >
+                {cleanBgUrl && (
+                  <img
+                    src={cleanBgUrl}
+                    alt="Final template background"
+                    className="block h-full max-h-[520px] w-auto object-contain select-none"
+                    draggable={false}
+                  />
+                )}
+                {layers.map((layer) => {
+                  const scaleFactor = preview3Height / Math.max(1, natH);
+                  return (
+                    <div
+                      key={layer.id}
+                      className={`pointer-events-none absolute leading-[1.15] ${
+                        layer.text.includes('\n') ? 'whitespace-pre-wrap' : 'whitespace-nowrap'
+                      }`}
+                      style={{
+                        left: `${(layer.left / natW) * 100}%`,
+                        top: `${(layer.top / natH) * 100}%`,
+                        minWidth: `${(layer.width / natW) * 100}%`,
+                        color: layer.fill,
+                        opacity: layer.opacity ?? 1,
+                        fontFamily: `"${layer.fontFamily}", sans-serif`,
+                        fontWeight: Number(layer.fontWeight) || 400,
+                        fontStyle: layer.fontStyle,
+                        textAlign: layer.textAlign,
+                        textDecoration: layer.underline ? 'underline' : 'none',
+                        letterSpacing: `${(layer.letterSpacing ?? 0) * scaleFactor}px`,
+                        fontSize: `${Math.max(6, layer.fontSize * scaleFactor)}px`,
+                      }}
+                    >
+                      {layer.uppercase ? layer.text.toUpperCase() : layer.text}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Floating Font Style Suggestion Dropdown (opens ONLY on click in Editable Template) */}
+      {step === 2 && fontMenuAnchor && menuLayer && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          style={{ left: `${fontMenuAnchor.left}px`, top: `${fontMenuAnchor.top}px` }}
+          className="fixed z-[60] w-[264px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-3 py-2">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-slate-800">
+                Font style suggestions
+              </span>
+              <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-violet-700">
+                {STYLE_LABELS[menuLayer.styleKind]}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFontMenuAnchor(null)}
+              className="rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+              aria-label="Close suggestions"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {menuRefCropUrl && (
+            <div className="border-b border-slate-100 bg-amber-50/40 px-3 py-2">
+              <p className="mb-1 text-[10px] font-medium text-slate-500">
+                From Reference Image:
+              </p>
+              <img
+                src={menuRefCropUrl}
+                alt="Reference text crop"
+                className="max-h-[42px] w-auto max-w-full rounded border border-slate-200/80 bg-white object-contain"
+              />
+            </div>
+          )}
+
+          <div className="max-h-[190px] overflow-y-auto p-1.5">
+            {(menuLayer.matchedFonts.length > 0
+              ? menuLayer.matchedFonts
+              : uniqueAdminFonts.slice(0, 6).map((font) => ({
+                  font,
+                  score: 0,
+                  reason: 'Admin library font',
+                }))
+            ).map((cand) => {
+              const active = menuLayer.fontFamily === cand.font.family;
+              return (
+                <button
+                  key={cand.font.id}
+                  type="button"
+                  onClick={() => {
+                    updateLayer(menuLayer.id, {
+                      fontFamily: cand.font.family,
+                      fontWeight: cand.font.weight || '400',
+                      fontStyle: cand.font.style === 'italic' ? 'italic' : 'normal',
+                    });
+                    setFontMenuAnchor(null);
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${
+                    active
+                      ? 'bg-violet-50 text-violet-900 ring-1 ring-violet-200'
+                      : 'text-slate-800 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p
+                      style={{ fontFamily: `"${cand.font.family}", sans-serif` }}
+                      className="truncate text-[17px] leading-tight"
+                    >
+                      {cand.font.family}
+                    </p>
+                    <p className="truncate text-[10px] text-slate-400">{cand.reason}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {cand.score > 0 && (
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                        {cand.score}%
+                      </span>
+                    )}
+                    {active && <Check className="h-3.5 w-3.5 text-violet-600" />}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="border-t border-slate-100 bg-slate-50/70 px-3 py-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSideTab('font');
+                setFontMenuAnchor(null);
+                window.setTimeout(() => fontSearchInputRef.current?.focus(), 20);
+              }}
+              className="w-full text-center text-[11px] font-semibold text-violet-700 hover:text-violet-900"
+            >
+              Browse all {uniqueAdminFonts.length} Admin fonts →
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

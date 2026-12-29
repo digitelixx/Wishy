@@ -1,0 +1,258 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 780" width="560" height="780">
+<rect width="560" height="780" fill="#cde8f8"/>
+<svg x="0" y="0" width="560" height="780" viewBox="0 0 560 780" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <linearGradient id="cdSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d8f0fc"/>
+      <stop offset="45%" stop-color="#bde2f7"/>
+      <stop offset="78%" stop-color="#cde8f8"/>
+      <stop offset="100%" stop-color="#e1f2fc"/>
+    </linearGradient>
+  </defs>
+  <rect width="560" height="780" fill="url(#cdSky)"/>
+  <g fill="#f4fbff" opacity="0.72">
+    <ellipse cx="90" cy="110" rx="130" ry="62"/>
+    <ellipse cx="220" cy="86" rx="140" ry="56"/>
+    <ellipse cx="430" cy="128" rx="150" ry="68"/>
+    <ellipse cx="520" cy="240" rx="120" ry="70"/>
+    <ellipse cx="64" cy="296" rx="110" ry="78"/>
+    <ellipse cx="320" cy="220" rx="170" ry="86" opacity="0.48"/>
+    <ellipse cx="460" cy="390" rx="140" ry="90" opacity="0.6"/>
+    <ellipse cx="120" cy="460" rx="150" ry="80" opacity="0.55"/>
+    <ellipse cx="290" cy="520" rx="180" ry="70" opacity="0.6"/>
+  </g>
+</svg>
+<svg x="0" y="0" width="204" height="64" viewBox="0 0 210 68" preserveAspectRatio="xMidYMid meet">
+  <path d="M0 14 Q105 40 210 12" stroke="#85929e" stroke-width="1.8" fill="none"/>
+  <polygon points="4,16 32,20 14,56" fill="#e65c7a"/>
+  <polygon points="34,21 62,25 46,60" fill="#599ad3"/>
+  <polygon points="64,25 92,27 78,62" fill="#f9d061"/>
+  <polygon points="94,27 122,27 110,62" fill="#e65c7a"/>
+  <polygon points="124,26 150,24 138,58" fill="#599ad3"/>
+  <polygon points="152,23 178,19 166,52" fill="#f49d56"/>
+  <polygon points="180,18 206,13 196,44" fill="#f9d061"/>
+</svg>
+<svg x="356" y="0" width="204" height="64" viewBox="0 0 210 68" preserveAspectRatio="xMidYMid meet">
+  <path d="M0 12 Q105 40 210 14" stroke="#85929e" stroke-width="1.8" fill="none"/>
+  <polygon points="4,13 30,18 14,44" fill="#f49d56"/>
+  <polygon points="32,19 58,23 44,52" fill="#e65c7a"/>
+  <polygon points="60,24 86,26 72,58" fill="#4682b4"/>
+  <polygon points="88,27 116,27 102,62" fill="#f9d061"/>
+  <polygon points="118,27 146,25 134,62" fill="#599ad3"/>
+  <polygon points="148,25 176,21 164,60" fill="#e65c7a"/>
+  <polygon points="178,20 206,16 196,56" fill="#4d8ec7"/>
+</svg>
+<svg x="170" y="0" width="220" height="54" viewBox="0 0 220 56" preserveAspectRatio="xMidYMid meet">
+  <path d="M4 10 Q110 40 216 10" stroke="#4f8335" stroke-width="4" stroke-linecap="round" fill="none"/>
+  <g fill="#5b963d">
+    <ellipse cx="24" cy="18" rx="11" ry="5" transform="rotate(28 24 18)"/>
+    <ellipse cx="48" cy="24" rx="11" ry="5" transform="rotate(-18 48 24)"/>
+    <ellipse cx="76" cy="30" rx="12" ry="5.5" transform="rotate(22 76 30)"/>
+    <ellipse cx="110" cy="32" rx="13" ry="6"/>
+    <ellipse cx="144" cy="30" rx="12" ry="5.5" transform="rotate(-22 144 30)"/>
+    <ellipse cx="172" cy="24" rx="11" ry="5" transform="rotate(18 172 24)"/>
+    <ellipse cx="196" cy="18" rx="11" ry="5" transform="rotate(-28 196 18)"/>
+    <ellipse cx="62" cy="14" rx="10" ry="5" transform="rotate(42 62 14)"/>
+    <ellipse cx="158" cy="14" rx="10" ry="5" transform="rotate(-42 158 14)"/>
+  </g>
+  <g fill="#7bb654">
+    <ellipse cx="36" cy="28" rx="9" ry="4" transform="rotate(48 36 28)"/>
+    <ellipse cx="92" cy="38" rx="10" ry="4.5" transform="rotate(16 92 38)"/>
+    <ellipse cx="128" cy="38" rx="10" ry="4.5" transform="rotate(-16 128 38)"/>
+    <ellipse cx="184" cy="28" rx="9" ry="4" transform="rotate(-48 184 28)"/>
+  </g>
+  <g fill="#f9e270">
+    <circle cx="42" cy="20" r="3.5"/><circle cx="88" cy="28" r="3.5"/><circle cx="114" cy="22" r="3"/><circle cx="148" cy="26" r="3.5"/><circle cx="178" cy="19" r="3.5"/>
+  </g>
+  <g fill="#fffdf2">
+    <circle cx="64" cy="24" r="3"/><circle cx="126" cy="32" r="3"/><circle cx="100" cy="34" r="2.8"/>
+  </g>
+</svg>
+<text x="280" y="112.64" fill="#475569" font-family="Cinzel, Georgia, serif" font-size="28" font-weight="400" font-style="normal" text-anchor="middle" letter-spacing="0.04em"><tspan x="280" dy="0">You're Invited To</tspan></text>
+<text x="280" y="198.07999999999998" fill="#3f4b56" font-family="Cormorant Garamond, Georgia, serif" font-size="66" font-weight="600" font-style="normal" text-anchor="middle"><tspan x="280" dy="0">Children's Day</tspan></text>
+<text x="280" y="280.32" fill="#3f4b56" font-family="Cormorant Garamond, Georgia, serif" font-size="64" font-weight="600" font-style="normal" text-anchor="middle"><tspan x="280" dy="0">Party</tspan></text>
+<text x="280" y="337.36" fill="#1e293b" font-family="Cormorant Garamond, Georgia, serif" font-size="22" font-weight="600" font-style="italic" text-anchor="middle"><tspan x="280" dy="0">Let's make memories and celebrate the children's day in</tspan><tspan x="280" dy="29.700000000000003">style!</tspan></text>
+<text x="280" y="412.48" fill="#1e293b" font-family="Cinzel, Georgia, serif" font-size="21" font-weight="600" font-style="normal" text-anchor="middle" letter-spacing="0.04em"><tspan x="280" dy="0">SATURDAY 12 OCT, 2030</tspan></text>
+<text x="280" y="455.6" fill="#1e293b" font-family="Cinzel, Georgia, serif" font-size="20" font-weight="600" font-style="normal" text-anchor="middle" letter-spacing="0.04em"><tspan x="280" dy="0">AT 5:00 PM</tspan></text>
+<text x="280" y="497.36" fill="#1e293b" font-family="Cormorant Garamond, Georgia, serif" font-size="22" font-weight="600" font-style="italic" text-anchor="middle"><tspan x="280" dy="0">123 Anywhere St., Any City</tspan></text>
+<svg x="-6" y="472" width="122" height="122" viewBox="0 0 130 130" preserveAspectRatio="xMidYMid meet">
+  <path d="M0 78 Q46 72 86 92 Q108 100 124 88" stroke="#7d5d3b" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <path d="M40 78 Q58 50 76 34" stroke="#7d5d3b" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <g fill="#6ea64b">
+    <ellipse cx="26" cy="58" rx="12" ry="5" transform="rotate(-24 26 58)"/>
+    <ellipse cx="52" cy="48" rx="11" ry="4.5" transform="rotate(-40 52 48)"/>
+    <ellipse cx="78" cy="32" rx="10" ry="4.5" transform="rotate(-35 78 32)"/>
+    <ellipse cx="68" cy="70" rx="11" ry="4.5" transform="rotate(18 68 70)"/>
+    <ellipse cx="96" cy="82" rx="12" ry="4.5" transform="rotate(-14 96 82)"/>
+    <ellipse cx="114" cy="74" rx="10" ry="4" transform="rotate(-26 114 74)"/>
+    <ellipse cx="46" cy="96" rx="11" ry="4.5" transform="rotate(34 46 96)"/>
+  </g>
+  <g fill="#8ec164">
+    <ellipse cx="18" cy="92" rx="10" ry="4" transform="rotate(18 18 92)"/>
+    <ellipse cx="86" cy="58" rx="10" ry="4" transform="rotate(-28 86 58)"/>
+    <ellipse cx="104" cy="98" rx="10" ry="4" transform="rotate(18 104 98)"/>
+  </g>
+</svg>
+<svg x="444" y="458" width="122" height="122" viewBox="0 0 130 130" preserveAspectRatio="xMidYMid meet">
+  <path d="M130 78 Q84 72 44 92 Q22 100 6 88" stroke="#7d5d3b" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <path d="M90 78 Q72 50 54 34" stroke="#7d5d3b" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <g fill="#6ea64b">
+    <ellipse cx="104" cy="58" rx="12" ry="5" transform="rotate(24 104 58)"/>
+    <ellipse cx="78" cy="48" rx="11" ry="4.5" transform="rotate(40 78 48)"/>
+    <ellipse cx="52" cy="32" rx="10" ry="4.5" transform="rotate(35 52 32)"/>
+    <ellipse cx="62" cy="70" rx="11" ry="4.5" transform="rotate(-18 62 70)"/>
+    <ellipse cx="34" cy="82" rx="12" ry="4.5" transform="rotate(14 34 82)"/>
+    <ellipse cx="16" cy="74" rx="10" ry="4" transform="rotate(26 16 74)"/>
+    <ellipse cx="84" cy="96" rx="11" ry="4.5" transform="rotate(-34 84 96)"/>
+  </g>
+  <g fill="#8ec164">
+    <ellipse cx="112" cy="92" rx="10" ry="4" transform="rotate(-18 112 92)"/>
+    <ellipse cx="44" cy="58" rx="10" ry="4" transform="rotate(28 44 58)"/>
+    <ellipse cx="26" cy="98" rx="10" ry="4" transform="rotate(-18 26 98)"/>
+  </g>
+</svg>
+<svg x="0" y="590" width="560" height="190" viewBox="0 0 560 190" preserveAspectRatio="xMidYMid meet">
+  <g fill="#9ed06b">
+    <ellipse cx="60" cy="116" rx="84" ry="58"/>
+    <ellipse cx="190" cy="126" rx="92" ry="54"/>
+    <ellipse cx="360" cy="118" rx="96" ry="58"/>
+    <ellipse cx="496" cy="108" rx="88" ry="64"/>
+  </g>
+  <g fill="#73b149">
+    <ellipse cx="32" cy="138" rx="68" ry="52"/>
+    <ellipse cx="144" cy="148" rx="84" ry="54"/>
+    <ellipse cx="282" cy="146" rx="96" ry="52"/>
+    <ellipse cx="424" cy="142" rx="88" ry="54"/>
+    <ellipse cx="526" cy="136" rx="72" ry="56"/>
+  </g>
+  <rect x="0" y="138" width="560" height="52" fill="#73b149"/>
+  <g fill="#5b9637" opacity="0.6">
+    <path d="M22 140L30 112L38 140Z"/><path d="M84 136L90 106L98 136Z"/>
+    <path d="M196 144L204 114L212 144Z"/><path d="M352 140L360 110L368 140Z"/>
+    <path d="M472 138L480 108L488 138Z"/><path d="M524 140L532 112L540 140Z"/>
+  </g>
+</svg>
+<svg x="26" y="528" width="184" height="222" viewBox="0 0 180 220" preserveAspectRatio="xMidYMid meet">
+  <!-- Hair back -->
+  <path d="M34 78C34 26 146 26 146 78L154 138C144 152 36 152 26 138Z" fill="#2c2420"/>
+  <!-- Sweater -->
+  <path d="M42 130C46 112 134 112 138 130L156 178L130 186L122 158H58L50 186L24 178Z" fill="#a894c8"/>
+  <!-- Jeans -->
+  <ellipse cx="90" cy="192" rx="64" ry="22" fill="#5e7f9e"/>
+  <!-- Face -->
+  <ellipse cx="90" cy="84" rx="42" ry="38" fill="#fcd1b0"/>
+  <!-- Cheeks -->
+  <ellipse cx="62" cy="96" rx="9" ry="5.5" fill="#f5a18a" opacity="0.65"/>
+  <ellipse cx="118" cy="96" rx="9" ry="5.5" fill="#f5a18a" opacity="0.65"/>
+  <!-- Hair bangs & clip -->
+  <path d="M46 76C48 42 132 42 134 76C116 58 98 62 90 50C80 62 64 58 46 76Z" fill="#2c2420"/>
+  <rect x="52" y="60" width="12" height="5" rx="2.5" transform="rotate(-24 52 60)" fill="#b99ce0"/>
+  <!-- Closed happy eyes & smile -->
+  <path d="M68 86Q74 92 80 86" stroke="#3c2a21" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M100 86Q106 92 112 86" stroke="#3c2a21" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M82 102Q90 109 98 102" stroke="#8a503f" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Open green book -->
+  <path d="M38 140L88 152L90 198L42 184Z" fill="#6f9c74" stroke="#4f7454" stroke-width="2"/>
+  <path d="M142 140L92 152L90 198L138 184Z" fill="#638e68" stroke="#4f7454" stroke-width="2"/>
+  <path d="M42 134L88 146V190L42 178Z" fill="#f8f5e8"/>
+  <path d="M138 134L92 146V190L138 178Z" fill="#f1ede0"/>
+  <!-- Little hands holding book -->
+  <circle cx="48" cy="158" r="9" fill="#fcd1b0"/>
+  <circle cx="132" cy="158" r="9" fill="#fcd1b0"/>
+</svg>
+<svg x="190" y="546" width="184" height="220" viewBox="0 0 180 220" preserveAspectRatio="xMidYMid meet">
+  <!-- Sage green hoodie -->
+  <path d="M36 132C44 108 136 108 144 132L162 192L134 202L124 166H56L46 202L18 192Z" fill="#7ba379"/>
+  <path d="M58 118C72 134 108 134 122 118" stroke="#5f825e" stroke-width="4" stroke-linecap="round"/>
+  <!-- Curly afro hair -->
+  <g fill="#422618">
+    <circle cx="90" cy="48" r="28"/><circle cx="62" cy="58" r="22"/><circle cx="118" cy="58" r="22"/>
+    <circle cx="52" cy="78" r="18"/><circle cx="128" cy="78" r="18"/><circle cx="74" cy="42" r="18"/><circle cx="106" cy="42" r="18"/>
+  </g>
+  <!-- Face -->
+  <ellipse cx="90" cy="88" rx="40" ry="37" fill="#c9885b"/>
+  <!-- Cheeks -->
+  <ellipse cx="64" cy="100" rx="8" ry="5" fill="#b46b48" opacity="0.55"/>
+  <ellipse cx="116" cy="100" rx="8" ry="5" fill="#b46b48" opacity="0.55"/>
+  <!-- Eyes & smile -->
+  <path d="M68 90Q74 96 80 90" stroke="#361e12" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M100 90Q106 96 112 90" stroke="#361e12" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M82 106Q90 112 98 106" stroke="#572c18" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Drawing paper & blue pencil -->
+  <rect x="44" y="182" width="92" height="32" rx="3" fill="#faf7ec" stroke="#dcd6c4" stroke-width="1.5"/>
+  <line x1="60" y1="168" x2="80" y2="198" stroke="#3b82f6" stroke-width="5" stroke-linecap="round"/>
+  <polygon points="80,198 84,205 76,202" fill="#fcd1b0"/>
+  <!-- Hands -->
+  <circle cx="66" cy="184" r="10" fill="#c9885b"/>
+  <circle cx="112" cy="190" r="10" fill="#c9885b"/>
+</svg>
+<svg x="348" y="530" width="184" height="222" viewBox="0 0 180 220" preserveAspectRatio="xMidYMid meet">
+  <!-- Blue t-shirt -->
+  <path d="M44 128C50 112 130 112 136 128L158 172L134 180L122 152H58L46 180L22 172Z" fill="#4f84c4"/>
+  <!-- Khaki shorts/pants -->
+  <ellipse cx="90" cy="192" rx="64" ry="22" fill="#c4a678"/>
+  <!-- Blonde hair -->
+  <path d="M46 80C42 36 86 24 114 34C138 42 142 68 134 86C124 62 94 56 76 62C64 66 56 74 46 80Z" fill="#d9a15b"/>
+  <path d="M62 38L74 28L82 40L96 28L106 42" stroke="#c0843e" stroke-width="3" stroke-linecap="round"/>
+  <!-- Face -->
+  <ellipse cx="90" cy="84" rx="40" ry="37" fill="#fde0c4"/>
+  <!-- Cheeks -->
+  <ellipse cx="64" cy="96" rx="8" ry="5" fill="#f5a68e" opacity="0.6"/>
+  <ellipse cx="116" cy="96" rx="8" ry="5" fill="#f5a68e" opacity="0.6"/>
+  <!-- Eyes & smile -->
+  <path d="M68 86Q74 92 80 86" stroke="#3c2a21" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M100 86Q106 92 112 86" stroke="#3c2a21" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M82 102Q90 109 98 102" stroke="#925242" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Toy house wooden blocks -->
+  <rect x="66" y="162" width="44" height="32" rx="3" fill="#e9b95c" stroke="#c99538" stroke-width="1.5"/>
+  <polygon points="62,162 88,136 114,162" fill="#e05a47"/>
+  <rect x="70" y="192" width="38" height="22" rx="2" fill="#6ab06e"/>
+  <!-- Little hands -->
+  <circle cx="62" cy="166" r="9.5" fill="#fde0c4"/>
+  <circle cx="114" cy="166" r="9.5" fill="#fde0c4"/>
+</svg>
+<svg x="0" y="676" width="256" height="108" viewBox="0 0 250 110" preserveAspectRatio="xMidYMid meet">
+  <rect x="8" y="20" width="12" height="90" rx="3" fill="#9c6a3e"/>
+  <rect x="64" y="34" width="12" height="76" rx="3" fill="#9c6a3e"/>
+  <rect x="120" y="42" width="12" height="68" rx="3" fill="#9c6a3e"/>
+  <rect x="176" y="46" width="12" height="64" rx="3" fill="#9c6a3e"/>
+  <rect x="230" y="48" width="12" height="62" rx="3" fill="#9c6a3e"/>
+  <path d="M0 32L248 56V68L0 44Z" fill="#b98350"/>
+  <path d="M0 64L248 84V96L0 76Z" fill="#a87342"/>
+</svg>
+<svg x="304" y="676" width="256" height="108" viewBox="0 0 250 110" preserveAspectRatio="xMidYMid meet">
+  <rect x="8" y="48" width="12" height="62" rx="3" fill="#9c6a3e"/>
+  <rect x="62" y="46" width="12" height="64" rx="3" fill="#9c6a3e"/>
+  <rect x="118" y="42" width="12" height="68" rx="3" fill="#9c6a3e"/>
+  <rect x="174" y="34" width="12" height="76" rx="3" fill="#9c6a3e"/>
+  <rect x="230" y="20" width="12" height="90" rx="3" fill="#9c6a3e"/>
+  <path d="M2 56L250 32V44L2 68Z" fill="#b98350"/>
+  <path d="M2 84L250 64V76L2 96Z" fill="#a87342"/>
+</svg>
+<svg x="0" y="710" width="560" height="70" viewBox="0 0 560 72" preserveAspectRatio="xMidYMid meet">
+  <!-- Grass blades -->
+  <g fill="#5b9e39">
+    <path d="M0 72L10 38L24 72Z"/><path d="M36 72L52 24L68 72Z"/><path d="M74 72L92 32L112 72Z"/>
+    <path d="M120 72L136 28L152 72Z"/><path d="M180 72L196 34L214 72Z"/><path d="M240 72L254 22L272 72Z"/>
+    <path d="M294 72L308 26L326 72Z"/><path d="M340 72L356 30L376 72Z"/><path d="M396 72L414 24L432 72Z"/>
+    <path d="M446 72L464 34L482 72Z"/><path d="M494 72L512 26L532 72Z"/><path d="M530 72L546 38L560 72Z"/>
+  </g>
+  <g fill="#84c353">
+    <path d="M16 72L28 46L40 72Z"/><path d="M100 72L116 42L130 72Z"/><path d="M210 72L224 44L238 72Z"/>
+    <path d="M318 72L332 42L346 72Z"/><path d="M424 72L438 46L452 72Z"/><path d="M518 72L532 46L544 72Z"/>
+  </g>
+  <!-- Red tulips -->
+  <g fill="#dc4235">
+    <path d="M42 42C36 28 44 20 48 28C52 18 60 28 54 42Z"/>
+    <path d="M138 46C132 32 140 24 144 32C148 22 156 32 150 46Z"/>
+    <path d="M242 44C236 30 244 22 248 30C252 20 260 30 254 44Z"/>
+    <path d="M322 46C316 32 324 24 328 32C332 22 340 32 334 46Z"/>
+    <path d="M418 42C412 28 420 20 424 28C428 18 436 28 430 42Z"/>
+    <path d="M498 46C492 32 500 24 504 32C508 22 516 32 510 46Z"/>
+  </g>
+  <!-- Tiny orange buds -->
+  <g fill="#f58b3d">
+    <circle cx="88" cy="40" r="5"/><circle cx="198" cy="44" r="5"/><circle cx="366" cy="40" r="5"/><circle cx="468" cy="42" r="5"/>
+  </g>
+</svg>
+</svg>

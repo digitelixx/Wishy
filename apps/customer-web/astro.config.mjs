@@ -7,6 +7,9 @@ export default defineConfig({
     port: 4321,
   },
   vite: {
+    optimizeDeps: {
+      include: ['fabric', 'lucide-react'],
+    },
     server: {
       proxy: {
         '/admin': {
