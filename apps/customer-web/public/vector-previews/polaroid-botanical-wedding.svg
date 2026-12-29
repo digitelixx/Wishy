@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 780" width="560" height="780">
+<rect width="560" height="780" fill="#f3f2ed"/>
+<svg x="320" y="0" width="240" height="120" viewBox="0 0 240 120" preserveAspectRatio="xMidYMid meet">
+  <g fill="#6b8045">
+    <ellipse cx="48" cy="34" rx="22" ry="40" transform="rotate(-38 48 34)"/>
+    <ellipse cx="116" cy="44" rx="20" ry="38" transform="rotate(14 116 44)"/>
+    <ellipse cx="182" cy="36" rx="18" ry="34" transform="rotate(42 182 36)"/>
+  </g>
+  <line x1="20" y1="0" x2="66" y2="66" stroke="#9ab06b" stroke-width="2"/>
+  <line x1="124" y1="0" x2="112" y2="74" stroke="#9ab06b" stroke-width="2"/>
+</svg>
+<svg x="-12" y="526" width="262" height="254" viewBox="0 0 260 250" preserveAspectRatio="xMidYMid meet">
+  <!-- Olive foliage -->
+  <g fill="#5f7443">
+    <ellipse cx="82" cy="54" rx="14" ry="30" transform="rotate(-18 82 54)"/>
+    <ellipse cx="138" cy="72" rx="14" ry="30" transform="rotate(24 138 72)"/>
+    <ellipse cx="192" cy="182" rx="14" ry="34" transform="rotate(36 192 182)"/>
+    <ellipse cx="114" cy="206" rx="15" ry="32" transform="rotate(-28 114 206)"/>
+  </g>
+  <!-- Large coral-pink blossom -->
+  <g transform="translate(52 146)">
+    <circle cx="0" cy="-22" r="24" fill="#f2949c"/>
+    <circle cx="22" cy="-6" r="24" fill="#f5a6ad"/>
+    <circle cx="14" cy="20" r="24" fill="#eb7c86"/>
+    <circle cx="-18" cy="18" r="24" fill="#f2949c"/>
+    <circle cx="-22" cy="-8" r="24" fill="#f7b6bc"/>
+    <circle cx="0" cy="0" r="13" fill="#e55d6a"/>
+    <circle cx="0" cy="0" r="5" fill="#fff0c4"/>
+  </g>
+  <!-- Secondary pink blossom -->
+  <g transform="translate(132 192)">
+    <circle cx="0" cy="-16" r="19" fill="#f5a6ad"/>
+    <circle cx="18" cy="2" r="19" fill="#eb7c86"/>
+    <circle cx="-16" cy="4" r="19" fill="#f7b6bc"/>
+    <circle cx="0" cy="14" r="18" fill="#f2949c"/>
+    <circle cx="0" cy="2" r="9" fill="#d94f5c"/>
+  </g>
+  <!-- Small rose -->
+  <circle cx="146" cy="108" r="20" fill="#f5a6ad"/>
+  <circle cx="146" cy="108" r="11" fill="#e55d6a"/>
+</svg>
+<rect x="138" y="54" width="96" height="214" rx="0" ry="0" fill="#6c7250"/>
+<text x="86" y="123.84" fill="#6c7250" font-family="Montserrat, Georgia, serif" font-size="18" font-weight="500" font-style="normal" text-anchor="middle" transform="rotate(-90 86 119.25)"><tspan x="86" dy="0">Wedding</tspan><tspan x="86" dy="22.5">Invitation</tspan></text>
+<text x="186" y="107.68" fill="#ffffff" font-family="Urbanist, Georgia, serif" font-size="36" font-weight="700" font-style="normal" text-anchor="middle"><tspan x="186" dy="0">20</tspan><tspan x="186" dy="49.67999999999999">12</tspan><tspan x="186" dy="49.67999999999999">24</tspan></text>
+<rect x="234" y="48" width="296" height="470" rx="4" ry="4" fill="#ffffff" stroke="#e6e3dc" stroke-width="1.5"/>
+<g><rect x="254" y="68" width="256" height="356" rx="16" fill="#dce4e8" stroke="#d0d5cb" stroke-width="3" stroke-dasharray="10 6"/><path d="M300.08 310.08000000000004 L361.52 224.64000000000001 L412.72 288.72 L448.56 238.88 L479.28 310.08000000000004 Z" fill="#b8c6cf"/><circle cx="341.04" cy="189.04000000000002" r="20.48" fill="#f1f5f8"/></g>
+<text x="385" y="589.76" fill="#6c7250" font-family="Playfair Display, Georgia, serif" font-size="52" font-weight="700" font-style="normal" text-anchor="middle"><tspan x="385" dy="0">Richard</tspan><tspan x="385" dy="54.6">&amp; Olivia</tspan></text>
+<text x="388" y="693.2" fill="#6c7250" font-family="Montserrat, Georgia, serif" font-size="15" font-weight="500" font-style="normal" text-anchor="middle"><tspan x="388" dy="0">123 Anywhere St., Any</tspan><tspan x="388" dy="21">City, ST 12345</tspan></text>
+</svg>

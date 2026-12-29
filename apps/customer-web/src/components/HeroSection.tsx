@@ -237,7 +237,7 @@ export function HeroSection() {
 
           <div className="mt-8">
             <a
-              href="#templates-section"
+              href="/templates"
               className="group relative inline-flex items-center justify-center overflow-hidden rounded-[6px] bg-[#d5b066] px-7 py-3 text-[13px] font-bold uppercase tracking-[0.12em] text-[#0b0f17] transition hover:-translate-y-0.5 hover:bg-[#c79f50] hover:shadow-[0_10px_22px_-10px_rgba(199,159,80,0.6)]"
               style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
             >

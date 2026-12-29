@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Archive, CheckCircle2, Copy, Edit2, History, Plus, Sparkles, Upload } from 'lucide-react';
+import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
+import { Archive, CheckCircle2, Copy, Edit2, FileText, History, Image as ImageIcon, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { apiRequest, ApiError, uploadFile } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
+import { TemplateUploadWizard } from '../components/TemplateUploadWizard';
+import { autoAnalyzeTemplateImage } from '../utils/autoAnalyzeTemplate';
 
 interface TemplateItem {
   id: number;
@@ -85,6 +87,7 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [editing, setEditing] = useState<TemplateItem | null>(null);
   const [versionsModal, setVersionsModal] = useState<{
     title: string;
@@ -105,6 +108,18 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
   const [priceDollars, setPriceDollars] = useState('0.00');
   const [status, setStatus] = useState<'draft' | 'published' | 'archived'>('draft');
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploadedFileName, setUploadedFileName] = useState<string>('');
+  const [uploadedFileSize, setUploadedFileSize] = useState<number>(0);
+  const [uploadedFileType, setUploadedFileType] = useState<string>('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analyzeStatus, setAnalyzeStatus] = useState('');
+  const [analyzeProgress, setAnalyzeProgress] = useState(0);
+  const [autoPrimarySuper, setAutoPrimarySuper] = useState('');
+  const [autoPrimarySub, setAutoPrimarySub] = useState('');
+  const [autoExtraCategories, setAutoExtraCategories] = useState<string[]>([]);
+  const [autoLineCount, setAutoLineCount] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -134,21 +149,8 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
   }, [load]);
 
   function openCreate() {
-    setEditing(null);
-    setTitle('');
-    setDescription('');
-    setCategoryId(categories[0]?.id ? String(categories[0].id) : '');
-    setPreviewUrl('');
-    setOriginalAssetUrl('');
-    setDesignJson(DEFAULT_DESIGN_JSON);
-    setHtmlContent('');
-    setCssContent('');
-    setWidth(1080);
-    setHeight(1080);
-    setTier('free');
-    setPriceDollars('0.00');
-    setStatus('draft');
-    setModalOpen(true);
+    setError(null);
+    setWizardOpen(true);
   }
 
   function openEdit(tpl: TemplateItem) {
@@ -158,6 +160,10 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
     setCategoryId(tpl.categoryId ? String(tpl.categoryId) : '');
     setPreviewUrl(tpl.previewUrl ?? '');
     setOriginalAssetUrl(tpl.originalAssetUrl ?? '');
+    const srcName = (tpl.originalAssetUrl ?? tpl.previewUrl ?? '').split('/').pop() ?? '';
+    setUploadedFileName(srcName);
+    setUploadedFileSize(0);
+    setUploadedFileType(srcName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : '');
     setDesignJson(tpl.designJson);
     setHtmlContent(tpl.htmlContent ?? '');
     setCssContent(tpl.cssContent ?? '');
@@ -166,30 +172,170 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
     setTier(tpl.tier);
     setPriceDollars((tpl.priceCents / 100).toFixed(2));
     setStatus(tpl.status);
+    setError(null);
     setModalOpen(true);
   }
 
-  async function handleSave(e: FormEvent) {
-    e.preventDefault();
-    setSaving(true);
+  async function processTemplateFile(file: File) {
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    if (!['jpg', 'jpeg', 'png', 'pdf', 'webp', 'svg'].includes(ext)) {
+      setError('Please upload a JPEG, PNG, PDF, WEBP, or SVG file.');
+      return;
+    }
+    setUploading(true);
     setError(null);
     try {
+      const res = await uploadFile(file, 'templates/originals');
+      setOriginalAssetUrl(res.url);
+      setPreviewUrl(res.url);
+      setUploadedFileName(file.name);
+      setUploadedFileSize(file.size);
+      setUploadedFileType(file.type || (ext === 'pdf' ? 'application/pdf' : `image/${ext}`));
+
+      // Auto-fill title from filename if user hasn't typed one yet
+      if (!title.trim()) {
+        const cleanTitle = file.name
+          .replace(/\.[^.]+$/, '')
+          .replace(/[_-]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (cleanTitle) setTitle(cleanTitle);
+      }
+
+      // Auto-detect image natural dimensions & sync designJson behind the scenes
+      if (ext !== 'pdf') {
+        const img = new Image();
+        img.onload = () => {
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            setWidth(img.naturalWidth);
+            setHeight(img.naturalHeight);
+            try {
+              const parsed = JSON.parse(designJson) as {
+                dimensions?: { width: number; height: number };
+                [key: string]: unknown;
+              };
+              parsed.dimensions = {
+                width: img.naturalWidth,
+                height: img.naturalHeight,
+              };
+              setDesignJson(JSON.stringify(parsed, null, 2));
+            } catch {
+              // keep existing designJson
+            }
+          }
+        };
+        img.src = res.url;
+      }
+
+      showToast(
+        ext === 'pdf'
+          ? 'PDF uploaded and ready to preview'
+          : 'Image uploaded — analyzing text & matching categories…'
+      );
+
+      // Automatic smart analysis for PNG/JPG/WEBP images:
+      // 1) OCR detects all text (including cursive script) & builds editable layers
+      // 2) Auto-picks primary Super Category + Category + related extra categories
+      // 3) Auto-fills Title if blank
+      if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'webp') {
+        setUploading(false);
+        setAnalyzing(true);
+        setAnalyzeStatus('Analyzing image & detecting text…');
+        setAnalyzeProgress(10);
+        try {
+          const result = await autoAnalyzeTemplateImage(
+            res.url,
+            file.name,
+            (label, pct) => {
+              setAnalyzeStatus(label);
+              setAnalyzeProgress(pct);
+            }
+          );
+          setWidth(result.width);
+          setHeight(result.height);
+          setDesignJson(result.designJson);
+          setAutoPrimarySuper(result.primarySuperCategory);
+          setAutoPrimarySub(result.primarySubCategory);
+          setAutoExtraCategories(result.extraCategories);
+          setAutoLineCount(result.lineCount);
+          if (!title.trim() && result.suggestedTitle) {
+            setTitle(result.suggestedTitle);
+          }
+          // Auto-select matching Admin category if it exists in the dropdown
+          const matchedCat = categories.find((c) => {
+            const name = c.name.toLowerCase();
+            return (
+              name === result.primarySubCategory.toLowerCase() ||
+              name === result.primarySuperCategory.toLowerCase() ||
+              result.extraCategories.some((ec) => ec.toLowerCase() === name)
+            );
+          });
+          if (matchedCat) {
+            setCategoryId(String(matchedCat.id));
+          }
+          showToast(
+            `Auto-matched ${result.primarySuperCategory} › ${result.primarySubCategory} (${result.lineCount} editable text lines)`
+          );
+        } catch {
+          setAnalyzeStatus('');
+        } finally {
+          setAnalyzing(false);
+        }
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function handleDropFile(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragging(false);
+    const f = e.dataTransfer.files?.[0];
+    if (f) void processTemplateFile(f);
+  }
+
+  async function saveWithStatus(targetStatus: 'draft' | 'published') {
+    if (!title.trim()) {
+      setError('Please enter a template title.');
+      return;
+    }
+    if (!previewUrl && !originalAssetUrl) {
+      setError('Please upload a JPEG, PNG, or PDF file first.');
+      return;
+    }
+    setSaving(true);
+    setStatus(targetStatus);
+    setError(null);
+    try {
+      // Keep user's edited extraCategories / primarySuperCategory synced into designJson
+      let finalDesignJson = designJson;
+      try {
+        const parsed = JSON.parse(designJson) as Record<string, unknown>;
+        if (autoPrimarySuper) parsed.primarySuperCategory = autoPrimarySuper;
+        if (autoPrimarySub) parsed.primarySubCategory = autoPrimarySub;
+        parsed.extraCategories = autoExtraCategories;
+        finalDesignJson = JSON.stringify(parsed, null, 2);
+      } catch {
+        // keep designJson as-is
+      }
       const priceCents =
         tier === 'free' ? 0 : Math.round(Number(priceDollars || '0') * 100);
       const payload = {
-        title,
+        title: title.trim(),
         description,
         categoryId: categoryId ? Number(categoryId) : null,
-        previewUrl: previewUrl || null,
-        originalAssetUrl: originalAssetUrl || null,
-        designJson,
+        previewUrl: previewUrl || originalAssetUrl || null,
+        originalAssetUrl: originalAssetUrl || previewUrl || null,
+        designJson: finalDesignJson,
         htmlContent: htmlContent || null,
         cssContent: cssContent || null,
         width,
         height,
         tier,
         priceCents,
-        status,
+        status: targetStatus,
       };
       if (editing) {
         await apiRequest(`/api/admin/templates/${editing.id}`, {
@@ -203,7 +349,15 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
         });
       }
       setModalOpen(false);
-      showToast(editing ? 'Template updated' : 'Template uploaded');
+      showToast(
+        targetStatus === 'published'
+          ? editing
+            ? 'Template updated & published'
+            : 'Template published!'
+          : editing
+            ? 'Template saved as draft'
+            : 'Template saved as draft'
+      );
       await load();
     } catch (err) {
       setError(
@@ -212,6 +366,11 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleSave(e: FormEvent) {
+    e.preventDefault();
+    await saveWithStatus(status === 'published' ? 'published' : 'draft');
   }
 
   async function handleDuplicate(id: number) {
@@ -426,285 +585,344 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
         </table>
       </div>
 
+      {wizardOpen && (
+        <TemplateUploadWizard
+          categories={categories}
+          onClose={() => setWizardOpen(false)}
+          onSaved={async (msg) => {
+            showToast(msg);
+            await load();
+          }}
+        />
+      )}
+
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
           <form
             onSubmit={handleSave}
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl space-y-4"
+            className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
           >
-            <h2 className="text-base font-semibold text-slate-900">
-              {editing ? 'Edit Template' : 'Upload Ready-Made Template'}
-            </h2>
-
-            <div className="grid gap-4 sm:grid-cols-2">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
               <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Title
-                </label>
-                <input
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
+                <h2 className="text-base font-semibold text-slate-900">
+                  {editing ? 'Edit Template' : 'Upload Template'}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Drop a JPEG, PNG, or PDF file to preview and publish.
+                </p>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Category
-                </label>
-                <select
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="">Uncategorized</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Width (px)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={width}
-                  onChange={(e) => setWidth(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Height (px)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={height}
-                  onChange={(e) => setHeight(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Tier
-                </label>
-                <select
-                  value={tier}
-                  onChange={(e) => setTier(e.target.value as 'free' | 'premium')}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="free">Free</option>
-                  <option value="premium">Premium</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Price (USD)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  disabled={tier === 'free'}
-                  value={tier === 'free' ? '0.00' : priceDollars}
-                  onChange={(e) => setPriceDollars(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Preview Image
-                </label>
-                <div className="mt-1 flex items-center gap-2">
-                  <input
-                    value={previewUrl}
-                    onChange={(e) => setPreviewUrl(e.target.value)}
-                    placeholder="Upload or paste URL"
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                  <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>Upload Image</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (f) {
-                          const res = await uploadFile(f, 'templates/previews');
-                          setPreviewUrl(res.url);
-                        }
-                      }}
-                    />
-                  </label>
-                </div>
-                {previewUrl && (
-                  <img
-                    src={previewUrl}
-                    alt="Template preview"
-                    className="mt-2 h-24 w-24 rounded-lg border border-slate-200 object-cover"
-                  />
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Original Asset File
-                </label>
-                <div className="mt-1 flex items-center gap-2">
-                  <input
-                    value={originalAssetUrl}
-                    onChange={(e) => setOriginalAssetUrl(e.target.value)}
-                    placeholder="Upload or paste URL"
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                  <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>Upload Image</span>
-                    <input
-                      type="file"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (f) {
-                          const res = await uploadFile(f, 'templates/originals');
-                          setOriginalAssetUrl(res.url);
-                        }
-                      }}
-                    />
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-medium text-slate-700">
-                    HTML Template (Optional)
-                  </label>
-                  <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700">
-                    <Upload className="h-3 w-3" />
-                    <span>Load .html</span>
-                    <input
-                      type="file"
-                      accept=".html,.htm,text/html"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (f) setHtmlContent(await f.text());
-                      }}
-                    />
-                  </label>
-                </div>
-                <textarea
-                  rows={4}
-                  value={htmlContent}
-                  onChange={(e) => setHtmlContent(e.target.value)}
-                  placeholder="<div class='card'>...</div>"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-                />
-              </div>
-              <div>
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-medium text-slate-700">
-                    CSS Styles (Optional)
-                  </label>
-                  <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700">
-                    <Upload className="h-3 w-3" />
-                    <span>Load .css</span>
-                    <input
-                      type="file"
-                      accept=".css,text/css"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (f) setCssContent(await f.text());
-                      }}
-                    />
-                  </label>
-                </div>
-                <textarea
-                  rows={4}
-                  value={cssContent}
-                  onChange={(e) => setCssContent(e.target.value)}
-                  placeholder=".card { background: #fff; }"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-                />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-medium text-slate-700">
-                  Structured Design JSON (Validated against DesignDocumentSchema)
-                </label>
-                <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700">
-                  <Upload className="h-3 w-3" />
-                  <span>Load .json file</span>
-                  <input
-                    type="file"
-                    accept=".json,application/json"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (f) {
-                        const text = await f.text();
-                        setDesignJson(text);
-                      }
-                    }}
-                  />
-                </label>
-              </div>
-              <textarea
-                required
-                rows={6}
-                value={designJson}
-                onChange={(e) => setDesignJson(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-              />
-            </div>
-
-            <div className="flex items-center justify-between pt-2">
-              <select
-                value={status}
-                onChange={(e) =>
-                  setStatus(e.target.value as 'draft' | 'published' | 'archived')
-                }
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium"
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                aria-label="Close"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
               >
-                <option value="draft">Draft</option>
-                <option value="published">Published</option>
-                <option value="archived">Archived</option>
-              </select>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
-                >
-                  {saving ? 'Saving...' : 'Save Template'}
-                </button>
+            {/* Body: Left Upload Form + Right Big Live Preview */}
+            <div className="grid flex-1 gap-6 overflow-y-auto p-6 lg:grid-cols-12">
+              {/* Left Column: Drag & Drop + Minimal Metadata */}
+              <div className="flex flex-col gap-4 lg:col-span-5">
+                {error && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                    {error}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Title
+                  </label>
+                  <input
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. Royal Wedding Invite"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700">
+                      Category
+                    </label>
+                    <select
+                      value={categoryId}
+                      onChange={(e) => setCategoryId(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="">Uncategorized</option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700">
+                      Tier
+                    </label>
+                    <select
+                      value={tier}
+                      onChange={(e) =>
+                        setTier(e.target.value as 'free' | 'premium')
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="free">Free</option>
+                      <option value="premium">Premium</option>
+                    </select>
+                  </div>
+                </div>
+
+                {tier === 'premium' && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700">
+                      Price (USD)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={priceDollars}
+                      onChange={(e) => setPriceDollars(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                {/* Drag & Drop File Box */}
+                <div className="flex flex-1 flex-col">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Upload File
+                  </label>
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={handleDropFile}
+                    className={`mt-1.5 flex flex-1 min-h-[220px] flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
+                      isDragging
+                        ? 'border-indigo-500 bg-indigo-50/70'
+                        : 'border-slate-300 bg-slate-50/70 hover:border-indigo-400 hover:bg-indigo-50/30'
+                    }`}
+                  >
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-xs ring-1 ring-slate-200">
+                      <Upload className="h-5 w-5" />
+                    </div>
+                    <p className="mt-3 text-sm font-semibold text-slate-800">
+                      {uploading
+                        ? 'Uploading file…'
+                        : 'Drag & drop your file here'}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      or click below to choose from your computer
+                    </p>
+
+                    <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                      {['JPEG', 'PNG', 'PDF', 'SVG'].map((fmt) => (
+                        <span
+                          key={fmt}
+                          className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-600"
+                        >
+                          {fmt}
+                        </span>
+                      ))}
+                    </div>
+
+                    <label className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700">
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>
+                        {previewUrl || originalAssetUrl
+                          ? 'Replace File'
+                          : 'Choose File'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/svg+xml,application/pdf,.jpg,.jpeg,.png,.pdf,.svg"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void processTemplateFile(f);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <p className="mt-2 text-[11px] text-slate-400">
+                      Max file size: 15 MB
+                    </p>
+                  </div>
+
+                  {/* Live Automation Status & Auto-Detected Categories */}
+                  {analyzing && (
+                    <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2.5">
+                      <div className="flex items-center justify-between text-[11.5px] font-semibold text-indigo-800">
+                        <span className="flex items-center gap-1.5">
+                          <Sparkles className="h-3.5 w-3.5 animate-pulse" />
+                          {analyzeStatus || 'Analyzing image…'}
+                        </span>
+                        <span>{analyzeProgress}%</span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-indigo-200/70">
+                        <div
+                          className="h-full rounded-full bg-indigo-600 transition-all duration-300"
+                          style={{ width: `${analyzeProgress}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {!analyzing && autoPrimarySuper && (
+                    <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-emerald-800">
+                          <Sparkles className="h-3.5 w-3.5" />
+                          Auto-assigned categories
+                        </span>
+                        <span className="rounded bg-white px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                          {autoLineCount} editable text lines
+                        </span>
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <span className="rounded-md bg-emerald-700 px-2 py-0.5 text-[10.5px] font-semibold text-white">
+                          {autoPrimarySuper} › {autoPrimarySub}
+                        </span>
+                        {autoExtraCategories.map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() =>
+                              setAutoExtraCategories((prev) =>
+                                prev.filter((item) => item !== cat)
+                              )
+                            }
+                            title="Click to remove related category"
+                            className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-white px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                          >
+                            <span>+{cat}</span>
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Selected file summary strip */}
+                  {(previewUrl || originalAssetUrl) && (
+                    <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        {uploadedFileType === 'application/pdf' ||
+                        (originalAssetUrl || previewUrl)
+                          .toLowerCase()
+                          .endsWith('.pdf') ? (
+                          <FileText className="h-4 w-4 shrink-0 text-red-500" />
+                        ) : (
+                          <ImageIcon className="h-4 w-4 shrink-0 text-indigo-600" />
+                        )}
+                        <span className="truncate text-xs font-medium text-slate-700">
+                          {uploadedFileName || 'Uploaded template file'}
+                        </span>
+                        {uploadedFileSize > 0 && (
+                          <span className="shrink-0 text-[11px] text-slate-400">
+                            {(uploadedFileSize / 1024 / 1024).toFixed(2)} MB
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewUrl('');
+                          setOriginalAssetUrl('');
+                          setUploadedFileName('');
+                          setUploadedFileSize(0);
+                          setUploadedFileType('');
+                        }}
+                        title="Remove file"
+                        className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
+
+              {/* Right Column: Big Live File Preview */}
+              <div className="flex flex-col lg:col-span-7">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-700">
+                    File Preview
+                  </span>
+                  {(previewUrl || originalAssetUrl) && (
+                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                      {width} × {height} px
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex min-h-[380px] flex-1 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100/80 p-4 sm:min-h-[450px]">
+                  {!(previewUrl || originalAssetUrl) ? (
+                    <div className="flex flex-col items-center text-center text-slate-400">
+                      <ImageIcon className="h-12 w-12 stroke-[1.4]" />
+                      <p className="mt-2 text-sm font-medium text-slate-500">
+                        Your file preview will appear here
+                      </p>
+                      <p className="mt-0.5 text-xs">
+                        Supports JPEG, PNG, PDF &amp; SVG
+                      </p>
+                    </div>
+                  ) : uploadedFileType === 'application/pdf' ||
+                    (originalAssetUrl || previewUrl)
+                      .toLowerCase()
+                      .endsWith('.pdf') ? (
+                    <iframe
+                      src={originalAssetUrl || previewUrl}
+                      title="PDF template preview"
+                      className="h-[460px] w-full rounded-lg border border-slate-200 bg-white shadow-sm"
+                    />
+                  ) : (
+                    <img
+                      src={previewUrl || originalAssetUrl}
+                      alt={title || 'Template preview'}
+                      className="max-h-[460px] w-auto max-w-full rounded-lg object-contain shadow-md"
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Footer: Draft, Publish & Cancel */}
+            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/70 px-6 py-3.5">
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving || uploading}
+                onClick={() => void saveWithStatus('draft')}
+                className="rounded-lg border border-indigo-200 bg-indigo-50 px-5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60"
+              >
+                {saving && status === 'draft' ? 'Saving…' : 'Draft'}
+              </button>
+              <button
+                type="button"
+                disabled={saving || uploading}
+                onClick={() => void saveWithStatus('published')}
+                className="rounded-lg bg-indigo-600 px-5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+              >
+                {saving && status === 'published' ? 'Publishing…' : 'Publish'}
+              </button>
             </div>
           </form>
         </div>

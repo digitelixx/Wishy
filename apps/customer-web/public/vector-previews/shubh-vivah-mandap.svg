@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 780" width="560" height="780">
+<rect width="560" height="780" fill="#ffffff"/>
+<svg x="0" y="0" width="560" height="72" viewBox="0 0 560 72" preserveAspectRatio="xMidYMid meet">
+  <path d="M0 10 Q46 50 93 10 Q140 50 186 10 Q233 50 280 10 Q326 50 373 10 Q420 50 466 10 Q513 50 560 10" stroke="#2f7d32" stroke-width="3.5" fill="none"/>
+  <g fill="#f59e0b">
+    <circle cx="14" cy="14" r="8"/><circle cx="34" cy="24" r="8"/><circle cx="58" cy="24" r="8"/><circle cx="80" cy="14" r="8"/>
+    <circle cx="107" cy="14" r="8"/><circle cx="128" cy="24" r="8"/><circle cx="152" cy="24" r="8"/><circle cx="174" cy="14" r="8"/>
+    <circle cx="201" cy="14" r="8"/><circle cx="222" cy="24" r="8"/><circle cx="246" cy="24" r="8"/><circle cx="268" cy="14" r="8"/>
+    <circle cx="295" cy="14" r="8"/><circle cx="316" cy="24" r="8"/><circle cx="340" cy="24" r="8"/><circle cx="362" cy="14" r="8"/>
+    <circle cx="389" cy="14" r="8"/><circle cx="410" cy="24" r="8"/><circle cx="434" cy="24" r="8"/><circle cx="456" cy="14" r="8"/>
+    <circle cx="483" cy="14" r="8"/><circle cx="504" cy="24" r="8"/><circle cx="528" cy="24" r="8"/><circle cx="548" cy="14" r="8"/>
+  </g>
+  <g fill="#ea580c">
+    <circle cx="46" cy="28" r="9"/><circle cx="140" cy="28" r="9"/><circle cx="233" cy="28" r="9"/>
+    <circle cx="326" cy="28" r="9"/><circle cx="420" cy="28" r="9"/><circle cx="513" cy="28" r="9"/>
+  </g>
+  <g fill="#facc15">
+    <circle cx="46" cy="48" r="5"/><circle cx="46" cy="59" r="4"/>
+    <circle cx="140" cy="48" r="5"/><circle cx="140" cy="59" r="4"/>
+    <circle cx="233" cy="48" r="5"/><circle cx="233" cy="59" r="4"/>
+    <circle cx="326" cy="48" r="5"/><circle cx="326" cy="59" r="4"/>
+    <circle cx="420" cy="48" r="5"/><circle cx="420" cy="59" r="4"/>
+    <circle cx="513" cy="48" r="5"/><circle cx="513" cy="59" r="4"/>
+  </g>
+  <g fill="#2e7d32">
+    <path d="M22 6L28 20L16 14Z"/><path d="M72 6L78 20L66 14Z"/>
+    <path d="M116 6L122 20L110 14Z"/><path d="M166 6L172 20L160 14Z"/>
+    <path d="M210 6L216 20L204 14Z"/><path d="M260 6L266 20L254 14Z"/>
+    <path d="M304 6L310 20L298 14Z"/><path d="M354 6L360 20L348 14Z"/>
+    <path d="M398 6L404 20L392 14Z"/><path d="M448 6L454 20L442 14Z"/>
+    <path d="M492 6L498 20L486 14Z"/><path d="M542 6L548 20L536 14Z"/>
+  </g>
+</svg>
+<svg x="266" y="96" width="294" height="540" viewBox="0 0 300 540" preserveAspectRatio="xMidYMid meet">
+  <path d="M260 0C260 80 180 96 104 168C64 206 58 232 58 258H106C106 232 132 184 186 154C236 126 286 96 296 0Z" fill="#e88a42"/>
+  <path d="M40 250H124V272C124 282 114 290 104 290H60C50 290 40 282 40 272Z" fill="#df7b33"/>
+  <rect x="52" y="290" width="60" height="220" rx="4" fill="#ea8d48"/>
+  <line x1="66" y1="302" x2="66" y2="498" stroke="#c96523" stroke-width="2.5"/>
+  <line x1="82" y1="302" x2="82" y2="498" stroke="#c96523" stroke-width="2.5"/>
+  <line x1="98" y1="302" x2="98" y2="498" stroke="#c96523" stroke-width="2.5"/>
+  <rect x="40" y="504" width="84" height="28" rx="4" fill="#d9722c"/>
+</svg>
+<svg x="332" y="18" width="40" height="215" viewBox="0 0 42 220" preserveAspectRatio="xMidYMid meet">
+  <line x1="21" y1="0" x2="21" y2="178" stroke="#d97706" stroke-width="2"/>
+  <circle cx="21" cy="24" r="8" fill="#f59e0b"/>
+  <circle cx="21" cy="44" r="8" fill="#ea580c"/>
+  <circle cx="21" cy="64" r="8" fill="#facc15"/>
+  <circle cx="21" cy="84" r="8" fill="#f59e0b"/>
+  <circle cx="21" cy="104" r="8" fill="#ea580c"/>
+  <circle cx="21" cy="124" r="8" fill="#facc15"/>
+  <circle cx="21" cy="144" r="8" fill="#f59e0b"/>
+  <path d="M8 176C8 164 34 164 34 176L38 190H4Z" fill="#ec4899"/>
+  <circle cx="21" cy="195" r="5" fill="#f59e0b"/>
+  <polygon points="15,200 27,200 21,218" fill="#facc15"/>
+</svg>
+<svg x="392" y="18" width="38" height="190" viewBox="0 0 42 220" preserveAspectRatio="xMidYMid meet">
+  <line x1="21" y1="0" x2="21" y2="178" stroke="#d97706" stroke-width="2"/>
+  <circle cx="21" cy="24" r="8" fill="#f59e0b"/>
+  <circle cx="21" cy="44" r="8" fill="#ea580c"/>
+  <circle cx="21" cy="64" r="8" fill="#facc15"/>
+  <circle cx="21" cy="84" r="8" fill="#f59e0b"/>
+  <circle cx="21" cy="104" r="8" fill="#ea580c"/>
+  <circle cx="21" cy="124" r="8" fill="#facc15"/>
+  <circle cx="21" cy="144" r="8" fill="#f59e0b"/>
+  <path d="M8 176C8 164 34 164 34 176L38 190H4Z" fill="#ec4899"/>
+  <circle cx="21" cy="195" r="5" fill="#f59e0b"/>
+  <polygon points="15,200 27,200 21,218" fill="#facc15"/>
+</svg>
+<text x="156" y="129.92000000000002" fill="#a92c2e" font-family="Noto Serif Devanagari, Georgia, serif" font-size="34" font-weight="600" font-style="normal" text-anchor="middle"><tspan x="156" dy="0">शुभ विवाह</tspan></text>
+<text x="158.5" y="221.44" fill="#57534e" font-family="Montserrat, Georgia, serif" font-size="13" font-weight="400" font-style="normal" text-anchor="middle"><tspan x="158.5" dy="0">Together with their families</tspan></text>
+<text x="159" y="270.16" fill="#1c1917" font-family="Cormorant Garamond, Georgia, serif" font-size="32" font-weight="600" font-style="normal" text-anchor="middle"><tspan x="159" dy="0">Maanvita</tspan><tspan x="159" dy="36.8">&amp;</tspan><tspan x="159" dy="36.8">Darsh Chaudhry</tspan></text>
+<text x="159" y="373" fill="#57534e" font-family="Montserrat, Georgia, serif" font-size="12.5" font-weight="400" font-style="normal" text-anchor="middle"><tspan x="159" dy="0">cordially invite you to join the</tspan><tspan x="159" dy="18.125">occasion of their joyous</tspan><tspan x="159" dy="18.125">commitment on</tspan></text>
+<text x="158" y="443.44" fill="#44403c" font-family="Montserrat, Georgia, serif" font-size="13" font-weight="500" font-style="normal" text-anchor="middle" letter-spacing="0.14em"><tspan x="158" dy="0">JANUARY</tspan></text>
+<rect x="30" y="458" width="256" height="1.5" rx="0" ry="0" fill="#44403c"/>
+<text x="69" y="478.56" fill="#44403c" font-family="Montserrat, Georgia, serif" font-size="12" font-weight="400" font-style="normal" text-anchor="middle"><tspan x="69" dy="0">SUNDAY</tspan></text>
+<text x="158" y="488.16" fill="#1c1917" font-family="Playfair Display, Georgia, serif" font-size="32" font-weight="700" font-style="normal" text-anchor="middle"><tspan x="158" dy="0">07</tspan></text>
+<text x="247" y="478.56" fill="#44403c" font-family="Montserrat, Georgia, serif" font-size="12" font-weight="400" font-style="normal" text-anchor="middle"><tspan x="247" dy="0">AT 11AM</tspan></text>
+<rect x="30" y="500" width="256" height="1.5" rx="0" ry="0" fill="#44403c"/>
+<text x="158" y="520.32" fill="#44403c" font-family="Montserrat, Georgia, serif" font-size="14" font-weight="500" font-style="normal" text-anchor="middle" letter-spacing="0.12em"><tspan x="158" dy="0">2030</tspan></text>
+<text x="158" y="551" fill="#57534e" font-family="Montserrat, Georgia, serif" font-size="12.5" font-weight="400" font-style="normal" text-anchor="middle"><tspan x="158" dy="0">at</tspan><tspan x="158" dy="17.5">123 Anywhere St.,</tspan><tspan x="158" dy="17.5">Any City, ST 12345</tspan></text>
+<svg x="86" y="612" width="144" height="18" viewBox="0 0 220 26" preserveAspectRatio="xMidYMid meet">
+  <line x1="6" y1="13" x2="86" y2="13" stroke="#6c5e50" stroke-width="1.3"/>
+  <path d="M96 13C102 5 110 5 110 13C110 5 118 5 124 13C118 21 110 21 110 13C110 21 102 21 96 13Z" fill="#6c5e50"/>
+  <line x1="134" y1="13" x2="214" y2="13" stroke="#6c5e50" stroke-width="1.3"/>
+</svg>
+<svg x="286" y="344" width="252" height="382" viewBox="0 0 260 390" preserveAspectRatio="xMidYMid meet">
+  <!-- Groom -->
+  <ellipse cx="182" cy="60" rx="22" ry="26" fill="#e4b08e"/>
+  <path d="M160 54C160 28 206 26 206 54C200 40 176 42 160 54Z" fill="#231917"/>
+  <path d="M152 96C158 84 206 84 214 98L232 238L142 238Z" fill="#c9b48e"/>
+  <rect x="150" y="238" width="28" height="122" rx="6" fill="#c9b48e"/>
+  <rect x="184" y="238" width="28" height="122" rx="6" fill="#b8a17a"/>
+  <path d="M210 96C236 122 246 190 226 270L202 266C218 202 212 142 194 106Z" fill="#8b1e24"/>
+  <path d="M152 106L116 178L130 190L168 128Z" fill="#c9b48e"/>
+  <path d="M168 100C178 134 196 134 206 100" stroke="#f5ecd7" stroke-width="4" fill="none"/>
+  <!-- Bride -->
+  <ellipse cx="98" cy="76" rx="19" ry="23" fill="#e7b493"/>
+  <path d="M78 72C78 46 120 46 120 74C112 58 92 60 78 72Z" fill="#261918"/>
+  <path d="M62 126C70 98 118 98 126 128L138 190H56Z" fill="#9c2a2e"/>
+  <path d="M56 190C36 250 26 320 20 374H162C154 322 144 252 128 190Z" fill="#f3e7ce"/>
+  <path d="M22 362H160V376H22Z" fill="#9c2a2e"/>
+  <path d="M64 118C52 162 48 214 54 274L84 268C78 212 80 162 94 126Z" fill="#e49a80" opacity="0.9"/>
+  <path d="M114 78C136 90 144 134 138 204L118 198C122 148 116 112 106 88Z" fill="#e49a80" opacity="0.88"/>
+  <g fill="#9c2a2e" opacity="0.85">
+    <circle cx="52" cy="238" r="3"/><circle cx="76" cy="248" r="3"/><circle cx="102" cy="242" r="3"/>
+    <circle cx="44" cy="288" r="3.5"/><circle cx="72" cy="296" r="3.5"/><circle cx="104" cy="290" r="3.5"/><circle cx="132" cy="296" r="3.5"/>
+    <circle cx="38" cy="336" r="3.5"/><circle cx="68" cy="340" r="3.5"/><circle cx="100" cy="336" r="3.5"/><circle cx="134" cy="340" r="3.5"/>
+  </g>
+</svg>
+<svg x="224" y="604" width="78" height="142" viewBox="0 0 86 150" preserveAspectRatio="xMidYMid meet">
+  <rect x="18" y="64" width="6" height="82" fill="#6b3416"/>
+  <rect x="62" y="64" width="6" height="82" fill="#6b3416"/>
+  <circle cx="43" cy="38" r="28" fill="#d94d26"/>
+  <ellipse cx="43" cy="18" rx="16" ry="7" fill="#9c2c12"/>
+  <circle cx="30" cy="52" r="5" fill="#f59e0b"/><circle cx="43" cy="58" r="5" fill="#facc15"/><circle cx="56" cy="52" r="5" fill="#f59e0b"/>
+  <line x1="30" y1="60" x2="30" y2="146" stroke="#f59e0b" stroke-width="4" stroke-dasharray="6 4"/>
+  <line x1="43" y1="64" x2="43" y2="146" stroke="#ea580c" stroke-width="4" stroke-dasharray="6 4"/>
+  <line x1="56" y1="60" x2="56" y2="146" stroke="#facc15" stroke-width="4" stroke-dasharray="6 4"/>
+</svg>
+<svg x="286" y="668" width="58" height="108" viewBox="0 0 86 150" preserveAspectRatio="xMidYMid meet">
+  <rect x="18" y="64" width="6" height="82" fill="#6b3416"/>
+  <rect x="62" y="64" width="6" height="82" fill="#6b3416"/>
+  <circle cx="43" cy="38" r="28" fill="#d94d26"/>
+  <ellipse cx="43" cy="18" rx="16" ry="7" fill="#9c2c12"/>
+  <circle cx="30" cy="52" r="5" fill="#f59e0b"/><circle cx="43" cy="58" r="5" fill="#facc15"/><circle cx="56" cy="52" r="5" fill="#f59e0b"/>
+  <line x1="30" y1="60" x2="30" y2="146" stroke="#f59e0b" stroke-width="4" stroke-dasharray="6 4"/>
+  <line x1="43" y1="64" x2="43" y2="146" stroke="#ea580c" stroke-width="4" stroke-dasharray="6 4"/>
+  <line x1="56" y1="60" x2="56" y2="146" stroke="#facc15" stroke-width="4" stroke-dasharray="6 4"/>
+</svg>
+<svg x="468" y="598" width="92" height="86" viewBox="0 0 110 100" preserveAspectRatio="xMidYMid meet">
+  <line x1="55" y1="42" x2="55" y2="96" stroke="#854d0e" stroke-width="4"/>
+  <path d="M12 50C12 24 32 10 55 10C78 10 98 24 98 50Z" fill="#ec4899"/>
+  <path d="M32 50C32 24 42 10 55 10C68 10 78 24 78 50Z" fill="#facc15"/>
+  <path d="M46 50C46 26 50 10 55 10C60 10 64 26 64 50Z" fill="#f97316"/>
+  <g fill="#facc15">
+    <circle cx="18" cy="54" r="3"/><circle cx="34" cy="54" r="3"/><circle cx="55" cy="54" r="3"/><circle cx="76" cy="54" r="3"/><circle cx="92" cy="54" r="3"/>
+  </g>
+</svg>
+<svg x="472" y="676" width="88" height="80" viewBox="0 0 110 100" preserveAspectRatio="xMidYMid meet">
+  <line x1="55" y1="42" x2="55" y2="96" stroke="#854d0e" stroke-width="4"/>
+  <path d="M12 50C12 24 32 10 55 10C78 10 98 24 98 50Z" fill="#ec4899"/>
+  <path d="M32 50C32 24 42 10 55 10C68 10 78 24 78 50Z" fill="#facc15"/>
+  <path d="M46 50C46 26 50 10 55 10C60 10 64 26 64 50Z" fill="#f97316"/>
+  <g fill="#facc15">
+    <circle cx="18" cy="54" r="3"/><circle cx="34" cy="54" r="3"/><circle cx="55" cy="54" r="3"/><circle cx="76" cy="54" r="3"/><circle cx="92" cy="54" r="3"/>
+  </g>
+</svg>
+<svg x="0" y="572" width="210" height="208" viewBox="0 0 210 210" preserveAspectRatio="xMidYMid meet">
+  <path d="M10 205C18 130 48 56 96 14C108 42 98 118 58 205Z" fill="#4f9d3a"/>
+  <path d="M26 205C56 146 112 104 192 92C194 134 152 178 96 205Z" fill="#3a812b"/>
+  <path d="M58 205L88 46M96 205L168 116" stroke="#85cc5e" stroke-width="3" stroke-linecap="round"/>
+  <path d="M40 120L66 112M48 92L74 84M114 148L138 132M132 168L158 152" stroke="#2f6621" stroke-width="2" opacity="0.5"/>
+</svg>
+</svg>

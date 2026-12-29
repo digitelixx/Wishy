@@ -4,6 +4,11 @@ import {
   getEventCountdown,
   getUpcomingFestivals,
 } from '../data/upcomingFestivals';
+import {
+  CHILDRENS_DAY_PLAY_TEMPLATE,
+  CHILDRENS_DAY_VECTOR_TEMPLATE,
+} from '../data/weddingVectorTemplates';
+import { WeddingVectorArtwork } from './WeddingVectorThumbnail';
 
 interface TemplateSummary {
   id?: number;
@@ -20,6 +25,8 @@ interface TrendingSectionProps {
 }
 
 export type DesignId =
+  | 'childrens-day'
+  | 'childrens-day-play'
   | 'christmas'
   | 'newyear'
   | 'sankranti'
@@ -31,12 +38,25 @@ interface CreativeCardItem {
   id: DesignId;
   label: string;
   searchQuery: string;
+  vectorId?: string;
   badgePill?: string;
 }
 
 const CREATIVE_CARDS: CreativeCardItem[] = [
-  { id: 'christmas', label: 'Christmas Party Invite', searchQuery: 'Christmas', badgePill: 'Live Today' },
-  { id: 'newyear', label: 'New Year 2027 Gala Invite', searchQuery: 'New Year', badgePill: 'Popular' },
+  {
+    id: 'childrens-day',
+    label: "Children's Day Party Invite",
+    searchQuery: "Children's Day",
+    vectorId: 'childrens-day-party',
+    badgePill: 'Live Today',
+  },
+  {
+    id: 'childrens-day-play',
+    label: "Children's Day Playtime Invite",
+    searchQuery: "Children's Day",
+    vectorId: 'childrens-day-play',
+    badgePill: 'Popular',
+  },
   { id: 'sankranti', label: 'Makar Sankranti Kite Invite', searchQuery: 'Makar Sankranti' },
   { id: 'republic', label: 'Republic Day Greeting Card', searchQuery: 'Republic Day' },
   { id: 'eid', label: 'Eid Mubarak Crescent Card', searchQuery: 'Eid-ul-Fitr', badgePill: 'Featured' },
@@ -487,6 +507,10 @@ function HoliCreativeDesign() {
 
 export function renderCreativeDesign(id: DesignId) {
   switch (id) {
+    case 'childrens-day':
+      return <WeddingVectorArtwork template={CHILDRENS_DAY_VECTOR_TEMPLATE} />;
+    case 'childrens-day-play':
+      return <WeddingVectorArtwork template={CHILDRENS_DAY_PLAY_TEMPLATE} />;
     case 'christmas':
       return <ChristmasCreativeDesign />;
     case 'newyear':
@@ -598,7 +622,13 @@ export function TrendingSection({
             <button
               key={card.id}
               type="button"
-              onClick={() => onExploreSeason(card.searchQuery)}
+              onClick={() => {
+                if (card.vectorId) {
+                  window.location.href = `/preview?vectorId=${card.vectorId}`;
+                } else {
+                  onExploreSeason(card.searchQuery);
+                }
+              }}
               aria-label={`Explore ${card.label}`}
               className="group relative flex aspect-[3/4.2] w-full flex-col overflow-hidden rounded-[22px] border border-[#e9e5dc] shadow-[0_18px_38px_-20px_rgba(14,23,38,0.24)] transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_26px_54px_-20px_rgba(14,23,38,0.36)] focus:outline-none lg:aspect-auto lg:h-[clamp(330px,calc(100vh-300px),420px)]"
             >

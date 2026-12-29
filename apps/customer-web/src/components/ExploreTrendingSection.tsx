@@ -14,7 +14,7 @@ interface ExploreTrendingSectionProps {
   templates?: TemplateSummary[];
 }
 
-interface TrendingFrameSpec {
+export interface TrendingFrameSpec {
   eyebrow: string;
   title: string;
   subtitle: string;
@@ -26,14 +26,14 @@ interface TrendingFrameSpec {
   fontStyle: 'serif' | 'italic' | 'sans';
 }
 
-interface TrendingCategory {
+export interface TrendingCategory {
   id: string;
   label: string;
   query: string;
   frames: TrendingFrameSpec[];
 }
 
-const TRENDING_CATEGORIES: TrendingCategory[] = [
+export const TRENDING_CATEGORIES: TrendingCategory[] = [
   {
     id: 'all',
     label: 'All Trending',
@@ -238,7 +238,7 @@ function InteractiveBurstPhrase({
   );
 }
 
-function TrendingFrameCard({
+export function TrendingFrameCard({
   spec,
   previewUrl,
   title,

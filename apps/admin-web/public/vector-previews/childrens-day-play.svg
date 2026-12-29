@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 780" width="560" height="780">
+<rect width="560" height="780" fill="#e9faf4"/>
+<image href="/templates/childrens-day-play/bunting-garland.png" x="-12" y="-32" width="584" height="195" preserveAspectRatio="xMidYMid meet"/>
+<svg x="248" y="14" width="64" height="64" viewBox="0 0 96 96" preserveAspectRatio="xMidYMid meet">
+  <g stroke="#f5b832" stroke-width="4" stroke-linecap="round">
+    <line x1="48" y1="8" x2="48" y2="18"/>
+    <line x1="48" y1="78" x2="48" y2="88"/>
+    <line x1="8" y1="48" x2="18" y2="48"/>
+    <line x1="78" y1="48" x2="88" y2="48"/>
+    <line x1="20" y1="20" x2="27" y2="27"/>
+    <line x1="69" y1="69" x2="76" y2="76"/>
+    <line x1="76" y1="20" x2="69" y2="27"/>
+    <line x1="27" y1="69" x2="20" y2="76"/>
+  </g>
+  <g stroke="#f9d05b" stroke-width="2.6" stroke-linecap="round">
+    <line x1="33" y1="12" x2="36" y2="20"/>
+    <line x1="63" y1="12" x2="60" y2="20"/>
+    <line x1="84" y1="33" x2="76" y2="36"/>
+    <line x1="84" y1="63" x2="76" y2="60"/>
+    <line x1="63" y1="84" x2="60" y2="76"/>
+    <line x1="33" y1="84" x2="36" y2="76"/>
+    <line x1="12" y1="63" x2="20" y2="60"/>
+    <line x1="12" y1="33" x2="20" y2="36"/>
+  </g>
+  <circle cx="48" cy="48" r="22" fill="#fbd85d" stroke="#f2a929" stroke-width="2"/>
+  <circle cx="38" cy="51" r="4.5" fill="#f58b6f" opacity="0.72"/>
+  <circle cx="58" cy="51" r="4.5" fill="#f58b6f" opacity="0.72"/>
+  <circle cx="41" cy="45" r="2.4" fill="#593a1e"/>
+  <circle cx="55" cy="45" r="2.4" fill="#593a1e"/>
+  <path d="M43 52Q48 56 53 52" stroke="#593a1e" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+</svg>
+<image href="/templates/childrens-day-play/yellow-bird.png" x="24" y="286" width="92" height="77" preserveAspectRatio="xMidYMid meet"/>
+<image href="/templates/childrens-day-play/green-bird.png" x="452" y="234" width="82" height="55" preserveAspectRatio="xMidYMid meet"/>
+<image href="/templates/childrens-day-play/tree-cluster.png" x="-34" y="386" width="320" height="213" preserveAspectRatio="xMidYMid meet"/>
+<image href="/templates/childrens-day-play/tree-canopy.png" x="374" y="384" width="204" height="228" preserveAspectRatio="xMidYMid meet"/>
+<image href="/templates/childrens-day-play/green-meadow.png" x="-14" y="556" width="588" height="196" preserveAspectRatio="xMidYMid meet"/>
+<rect x="0" y="716" width="560" height="66" rx="0" ry="0" fill="#82be47"/>
+<image href="/templates/childrens-day-play/three-children.png" x="48" y="444" width="462" height="308" preserveAspectRatio="xMidYMid meet"/>
+<image href="/templates/childrens-day-play/grass-bush-border.png" x="-14" y="598" width="588" height="196" preserveAspectRatio="xMidYMid meet"/>
+<text x="280" y="101.36" fill="#42312b" font-family="Quicksand, Georgia, serif" font-size="22" font-weight="600" font-style="normal" text-anchor="middle"><tspan x="280" dy="0">You’re Invited To</tspan></text>
+<text x="280" y="162.24" fill="#45332d" font-family="Fredoka, Georgia, serif" font-size="48" font-weight="700" font-style="normal" text-anchor="middle" letter-spacing="0.02em"><tspan x="280" dy="0">CHILDREN’S DAY</tspan></text>
+<text x="280" y="220.24" fill="#45332d" font-family="Fredoka, Georgia, serif" font-size="48" font-weight="700" font-style="normal" text-anchor="middle" letter-spacing="0.03em"><tspan x="280" dy="0">PARTY</tspan></text>
+<text x="280" y="261.4" fill="#3f312c" font-family="Quicksand, Georgia, serif" font-size="17.5" font-weight="700" font-style="normal" text-anchor="middle"><tspan x="280" dy="0">Let’s make memories and celebrate the</tspan><tspan x="280" dy="24.15">children’s day in style!</tspan></text>
+<text x="280" y="324.72" fill="#3c2e29" font-family="Fredoka, Georgia, serif" font-size="19" font-weight="600" font-style="normal" text-anchor="middle"><tspan x="280" dy="0">Saturday 11 September 2030</tspan><tspan x="280" dy="25.650000000000002">10.30 - 16.00</tspan></text>
+<text x="280" y="384.76" fill="#4d3e38" font-family="Quicksand, Georgia, serif" font-size="14.5" font-weight="600" font-style="normal" text-anchor="middle"><tspan x="280" dy="0">123 Anywhere St.,</tspan><tspan x="280" dy="19.575000000000003">Any City, ST 12345</tspan></text>
+<text x="280" y="428.32" fill="#3f312c" font-family="Quicksand, Georgia, serif" font-size="14" font-weight="700" font-style="normal" text-anchor="middle"><tspan x="280" dy="0">R.S.V.P Estelle Darcy +123-456-7890</tspan></text>
+</svg>

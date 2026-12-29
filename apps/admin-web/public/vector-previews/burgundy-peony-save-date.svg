@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 780" width="560" height="780">
+<rect width="560" height="780" fill="#f8f5ee"/>
+<svg x="268" y="10" width="312" height="420" viewBox="0 0 320 420" preserveAspectRatio="xMidYMid meet">
+  <!-- Leaves -->
+  <path d="M180 86C136 44 106 16 146 6C184 16 212 52 214 96Z" fill="#7c1d26"/>
+  <path d="M118 148C56 148 16 130 26 112C64 98 110 116 136 144Z" fill="#8f242d"/>
+  <path d="M148 292C108 326 84 374 104 388C136 376 162 332 164 294Z" fill="#6d1720"/>
+  <path d="M234 94C254 44 282 14 306 20C308 58 278 96 246 112Z" fill="#8f242d"/>
+  <!-- Outer petals -->
+  <ellipse cx="194" cy="196" rx="112" ry="96" fill="#68141d"/>
+  <circle cx="132" cy="176" r="56" fill="#8f2530"/>
+  <circle cx="212" cy="136" r="56" fill="#7a1b24"/>
+  <circle cx="246" cy="212" r="58" fill="#5e111a"/>
+  <circle cx="152" cy="242" r="58" fill="#7c1d26"/>
+  <!-- Inner petals -->
+  <circle cx="190" cy="194" r="54" fill="#a83743"/>
+  <circle cx="164" cy="182" r="38" fill="#c1525e"/>
+  <circle cx="206" cy="180" r="36" fill="#9c2935"/>
+  <circle cx="186" cy="214" r="34" fill="#7e1b24"/>
+  <!-- Golden stamen center -->
+  <circle cx="188" cy="194" r="18" fill="#3f0b11"/>
+  <g fill="#f5d472">
+    <circle cx="182" cy="188" r="3.5"/><circle cx="194" cy="188" r="3.5"/><circle cx="188" cy="198" r="3.5"/>
+    <circle cx="176" cy="196" r="2.8"/><circle cx="200" cy="196" r="2.8"/><circle cx="188" cy="182" r="2.8"/>
+  </g>
+</svg>
+<svg x="326" y="378" width="270" height="360" viewBox="0 0 320 420" preserveAspectRatio="xMidYMid meet">
+  <!-- Leaves -->
+  <path d="M180 86C136 44 106 16 146 6C184 16 212 52 214 96Z" fill="#7c1d26"/>
+  <path d="M118 148C56 148 16 130 26 112C64 98 110 116 136 144Z" fill="#8f242d"/>
+  <path d="M148 292C108 326 84 374 104 388C136 376 162 332 164 294Z" fill="#6d1720"/>
+  <path d="M234 94C254 44 282 14 306 20C308 58 278 96 246 112Z" fill="#8f242d"/>
+  <!-- Outer petals -->
+  <ellipse cx="194" cy="196" rx="112" ry="96" fill="#68141d"/>
+  <circle cx="132" cy="176" r="56" fill="#8f2530"/>
+  <circle cx="212" cy="136" r="56" fill="#7a1b24"/>
+  <circle cx="246" cy="212" r="58" fill="#5e111a"/>
+  <circle cx="152" cy="242" r="58" fill="#7c1d26"/>
+  <!-- Inner petals -->
+  <circle cx="190" cy="194" r="54" fill="#a83743"/>
+  <circle cx="164" cy="182" r="38" fill="#c1525e"/>
+  <circle cx="206" cy="180" r="36" fill="#9c2935"/>
+  <circle cx="186" cy="214" r="34" fill="#7e1b24"/>
+  <!-- Golden stamen center -->
+  <circle cx="188" cy="194" r="18" fill="#3f0b11"/>
+  <g fill="#f5d472">
+    <circle cx="182" cy="188" r="3.5"/><circle cx="194" cy="188" r="3.5"/><circle cx="188" cy="198" r="3.5"/>
+    <circle cx="176" cy="196" r="2.8"/><circle cx="200" cy="196" r="2.8"/><circle cx="188" cy="182" r="2.8"/>
+  </g>
+</svg>
+<svg x="0" y="634" width="210" height="146" viewBox="0 0 210 150" preserveAspectRatio="xMidYMid meet">
+  <path d="M18 140C10 92 18 46 42 18C62 50 56 96 34 140Z" fill="#7c1d26"/>
+  <path d="M40 144C52 96 92 62 138 64C128 106 86 138 40 144Z" fill="#9a2f3a"/>
+  <path d="M84 146C122 126 162 122 196 132C174 148 128 150 84 146Z" fill="#6d1720"/>
+  <path d="M32 134L42 36M56 134L124 78" stroke="#c86b75" stroke-width="1.6" opacity="0.6"/>
+</svg>
+<text x="62" y="106.72" fill="#68141d" font-family="Cinzel, Georgia, serif" font-size="44" font-weight="400" font-style="normal" text-anchor="start"><tspan x="62" dy="0">SAVE</tspan><tspan x="62" dy="46.2">THE</tspan><tspan x="62" dy="46.2">DATE</tspan></text>
+<text x="64" y="247.44" fill="#6d3036" font-family="Montserrat, Georgia, serif" font-size="13" font-weight="500" font-style="normal" text-anchor="start"><tspan x="64" dy="0">YOU'RE INVITED FOR</tspan><tspan x="64" dy="18.849999999999998">THE WEDDING OF</tspan></text>
+<text x="62" y="339.76" fill="#68141d" font-family="Cinzel, Georgia, serif" font-size="52" font-weight="400" font-style="normal" text-anchor="start"><tspan x="62" dy="0">SHOPIE</tspan></text>
+<text x="168" y="389.44" fill="#6d3036" font-family="Great Vibes, Georgia, serif" font-size="38" font-weight="400" font-style="normal" text-anchor="middle"><tspan x="168" dy="0">and</tspan></text>
+<text x="62" y="455.52" fill="#68141d" font-family="Cinzel, Georgia, serif" font-size="54" font-weight="400" font-style="normal" text-anchor="start"><tspan x="62" dy="0">JAMES</tspan></text>
+<text x="62" y="502.12" fill="#5d3236" font-family="Montserrat, Georgia, serif" font-size="11.5" font-weight="400" font-style="normal" text-anchor="start"><tspan x="62" dy="0">We warmly invite you to join us as we celebrate our wedding day and begin a beautiful new chapter together.</tspan></text>
+<svg x="62" y="562" width="28" height="28" viewBox="0 0 36 36" preserveAspectRatio="xMidYMid meet">
+  <rect x="4" y="7" width="28" height="24" rx="4" stroke="#68141d" stroke-width="2.6"/>
+  <line x1="4" y1="14" x2="32" y2="14" stroke="#68141d" stroke-width="2.6"/>
+  <line x1="12" y1="3" x2="12" y2="9" stroke="#68141d" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="24" y1="3" x2="24" y2="9" stroke="#68141d" stroke-width="2.6" stroke-linecap="round"/>
+  <g fill="#68141d"><circle cx="12" cy="20" r="2"/><circle cx="18" cy="20" r="2"/><circle cx="24" cy="20" r="2"/><circle cx="12" cy="26" r="2"/><circle cx="18" cy="26" r="2"/></g>
+</svg>
+<text x="100" y="570.12" fill="#5c141c" font-family="Montserrat, Georgia, serif" font-size="11.5" font-weight="700" font-style="normal" text-anchor="start"><tspan x="100" dy="0">23 FEBRUARY</tspan><tspan x="100" dy="14.950000000000001">2030</tspan></text>
+<svg x="62" y="604" width="28" height="28" viewBox="0 0 36 36" preserveAspectRatio="xMidYMid meet">
+  <path d="M5 17L18 6L31 17V30H5Z" fill="#68141d"/>
+  <rect x="14" y="20" width="8" height="10" fill="#fbf7f1"/>
+</svg>
+<text x="100" y="611.68" fill="#5c141c" font-family="Montserrat, Georgia, serif" font-size="11" font-weight="600" font-style="normal" text-anchor="start"><tspan x="100" dy="0">LARANA HOTEL</tspan><tspan x="100" dy="14.3">123 Anywhere St., Any City</tspan></text>
+<svg x="62" y="646" width="28" height="28" viewBox="0 0 36 36" preserveAspectRatio="xMidYMid meet">
+  <circle cx="18" cy="18" r="13" stroke="#68141d" stroke-width="2.8"/>
+  <line x1="18" y1="10" x2="18" y2="18" stroke="#68141d" stroke-width="2.8" stroke-linecap="round"/>
+  <line x1="18" y1="18" x2="24" y2="21" stroke="#68141d" stroke-width="2.8" stroke-linecap="round"/>
+</svg>
+<text x="100" y="653.68" fill="#5c141c" font-family="Montserrat, Georgia, serif" font-size="11" font-weight="600" font-style="normal" text-anchor="start"><tspan x="100" dy="0">AT 3.00 PM</tspan><tspan x="100" dy="14.3">Onwards</tspan></text>
+<rect x="332" y="556" width="184" height="224" rx="92" ry="92" fill="#68141d"/>
+<circle cx="490" cy="594" r="22" fill="#d29399"/>
+<text x="356" y="626.12" fill="#faf5ef" font-family="Montserrat, Georgia, serif" font-size="11.5" font-weight="500" font-style="normal" text-anchor="start"><tspan x="356" dy="0">FOR</tspan><tspan x="356" dy="16.099999999999998">ATTENDANCE</tspan><tspan x="356" dy="16.099999999999998">CONFIRMATION,</tspan><tspan x="356" dy="16.099999999999998">PLEASE CONTACT</tspan><tspan x="356" dy="16.099999999999998">US AT</tspan><tspan x="356" dy="16.099999999999998"></tspan><tspan x="356" dy="16.099999999999998">HANA:</tspan><tspan x="356" dy="16.099999999999998">+123-456-7890</tspan></text>
+</svg>

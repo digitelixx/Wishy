@@ -181,12 +181,10 @@ export function HomeApp() {
   };
 
   const handleExploreSeason = (query: string) => {
-    setSearchQuery(query);
-    setSelectedType('Templates');
-    const el = document.getElementById('templates-section');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    const trimmed = query.trim();
+    window.location.href = trimmed
+      ? `/templates?q=${encodeURIComponent(trimmed)}`
+      : '/templates';
   };
 
   const handleCategoryJump = (filter: string) => {
@@ -199,14 +197,9 @@ export function HomeApp() {
 
   const handleSelectOccasion = (
     label: string,
-    section: 'Event Invitations' | 'Festival Greetings'
+    _section: 'Event Invitations' | 'Festival Greetings'
   ) => {
-    setSelectedType(section);
-    setSearchQuery(label);
-    const el = document.getElementById('templates-section');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    window.location.href = `/templates?q=${encodeURIComponent(label)}`;
   };
 
   const clearFilters = () => {

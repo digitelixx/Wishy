@@ -56,6 +56,86 @@ fontsRoute.post('/', async (c) => {
   return ok(c, inserted[0], 201);
 });
 
+fontsRoute.post('/bulk', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const rawItems: unknown = body && typeof body === 'object' ? (body as { fonts?: unknown }).fonts : null;
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    return fail(c, 'VALIDATION_ERROR', 'Provide a non-empty fonts array', 400);
+  }
+  if (rawItems.length > 1000) {
+    return fail(c, 'VALIDATION_ERROR', 'Maximum 1000 fonts per bulk upload batch', 400);
+  }
+
+  const validItems: Array<{
+    name: string;
+    family: string;
+    style: string;
+    weight: string;
+    fileUrl: string;
+    license: string;
+    status: 'draft' | 'published' | 'archived';
+  }> = [];
+  const errors: Array<{ index: number; error: unknown }> = [];
+
+  rawItems.forEach((item, index) => {
+    const parsed = FontInputSchema.safeParse(item);
+    if (!parsed.success) {
+      errors.push({ index, error: parsed.error.flatten() });
+    } else {
+      validItems.push(parsed.data);
+    }
+  });
+
+  if (validItems.length === 0) {
+    return fail(c, 'VALIDATION_ERROR', 'No valid font entries in batch', 400, { errors });
+  }
+
+  const db = drizzle(c.env.DB);
+  const now = new Date().toISOString();
+  const inserted = [];
+
+  // D1 has a bound-parameter limit per statement, so insert in small chunks.
+  const chunkSize = 10;
+  for (let i = 0; i < validItems.length; i += chunkSize) {
+    const chunk = validItems.slice(i, i + chunkSize).map((item) => ({
+      ...item,
+      createdAt: now,
+      updatedAt: now,
+    }));
+    const rows = await db.insert(fonts).values(chunk).returning();
+    inserted.push(...rows);
+  }
+
+  await recordAuditLog(c.env.DB, {
+    adminId: c.get('admin').id,
+    action: 'font.bulk_create',
+    entityType: 'font',
+    details: { count: inserted.length, rejected: errors.length },
+  });
+
+  return ok(c, { created: inserted, count: inserted.length, rejected: errors }, 201);
+});
+
+fontsRoute.delete('/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  if (!Number.isInteger(id) || id <= 0) {
+    return fail(c, 'INVALID_ID', 'Invalid font ID', 400);
+  }
+
+  const db = drizzle(c.env.DB);
+  const deleted = await db.delete(fonts).where(eq(fonts.id, id)).returning();
+  if (!deleted[0]) return fail(c, 'NOT_FOUND', 'Font not found', 404);
+
+  await recordAuditLog(c.env.DB, {
+    adminId: c.get('admin').id,
+    action: 'font.delete',
+    entityType: 'font',
+    entityId: id,
+  });
+
+  return ok(c, { id });
+});
+
 fontsRoute.patch('/:id/status', async (c) => {
   const id = Number(c.req.param('id'));
   const body = await c.req.json().catch(() => null);
