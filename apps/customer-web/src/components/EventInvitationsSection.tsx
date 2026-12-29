@@ -1,4 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import {
+  BaisakhiSunCard,
+  ChristmasForestCard,
+  DiwaliRangoliCard,
+  EasterMeadowCard,
+  EidPeacockCard,
+  GurpurabCobaltCard,
+  HoliSplashCard,
+  NewYearFireworksCard,
+  RepublicTricolorCard,
+} from './FestivalGreetingsSection';
 
 interface EventInvitationsSectionProps {
   onSelectCategory: (query: string) => void;
@@ -477,7 +488,7 @@ function BusinessLaunchCard() {
   );
 }
 
-const INVITATION_CATEGORIES: InvitationCategoryItem[] = [
+export const INVITATION_CATEGORIES: InvitationCategoryItem[] = [
   {
     id: 'wedding',
     label: 'Wedding',
@@ -621,10 +632,68 @@ function EventSparkleStar({
   );
 }
 
+const GREETINGS_SHOWCASE: InvitationCategoryItem[] = [
+  {
+    id: 'religious-festivals',
+    label: 'Religious Festivals',
+    searchQuery: '/greetings/hindu-oct-dec',
+    tone: 'gold',
+    glowColor: 'rgba(218, 128, 86, 0.24)',
+    primaryTitle: 'Happy Diwali Rangoli Card',
+    secondaryTitle: 'Eid Mubarak Peacock Card',
+    renderPrimary: () => <DiwaliRangoliCard />,
+    renderSecondary: () => <EidPeacockCard />,
+  },
+  {
+    id: 'national-days',
+    label: 'National Days',
+    searchQuery: '/greetings/national',
+    tone: 'navy',
+    glowColor: 'rgba(26, 51, 102, 0.2)',
+    primaryTitle: '26 January Republic Day Card',
+    secondaryTitle: 'Happy Baisakhi Harvest Card',
+    renderPrimary: () => <RepublicTricolorCard />,
+    renderSecondary: () => <BaisakhiSunCard />,
+  },
+  {
+    id: 'new-year',
+    label: 'New Year',
+    searchQuery: '/greetings/new-year',
+    tone: 'gold',
+    glowColor: 'rgba(214, 148, 126, 0.24)',
+    primaryTitle: 'Happy New Year 2027 Fireworks Card',
+    secondaryTitle: 'Happy Holi Splash Card',
+    renderPrimary: () => <NewYearFireworksCard />,
+    renderSecondary: () => <HoliSplashCard />,
+  },
+  {
+    id: 'jayanti',
+    label: 'Jayanti',
+    searchQuery: '/greetings/jayanti',
+    tone: 'navy',
+    glowColor: 'rgba(232, 168, 52, 0.24)',
+    primaryTitle: 'Gurpurab Cobalt Sanctuary Card',
+    secondaryTitle: 'Happy Baisakhi Harvest Card',
+    renderPrimary: () => <GurpurabCobaltCard />,
+    renderSecondary: () => <BaisakhiSunCard />,
+  },
+  {
+    id: 'special-days',
+    label: 'Special Days',
+    searchQuery: '/greetings/special-days',
+    tone: 'gold',
+    glowColor: 'rgba(54, 128, 88, 0.22)',
+    primaryTitle: 'Merry Christmas Forest Card',
+    secondaryTitle: 'Happy Easter Meadow Card',
+    renderPrimary: () => <ChristmasForestCard />,
+    renderSecondary: () => <EasterMeadowCard />,
+  },
+];
+
 export function EventInvitationsSection({
   onSelectCategory,
 }: EventInvitationsSectionProps) {
-  const [activeId, setActiveId] = useState(INVITATION_CATEGORIES[0].id);
+  const [activeId, setActiveId] = useState(GREETINGS_SHOWCASE[2].id);
   const [headingVisible, setHeadingVisible] = useState(false);
   const [headingRef, setHeadingRef] = useState<HTMLHeadingElement | null>(null);
 
@@ -648,8 +717,8 @@ export function EventInvitationsSection({
   }, [headingRef, headingVisible]);
 
   const activeCategory =
-    INVITATION_CATEGORIES.find((item) => item.id === activeId) ??
-    INVITATION_CATEGORIES[0];
+    GREETINGS_SHOWCASE.find((item) => item.id === activeId) ??
+    GREETINGS_SHOWCASE[0];
 
   return (
     <section
@@ -788,7 +857,13 @@ export function EventInvitationsSection({
             <button
               key={`primary-${activeCategory.id}`}
               type="button"
-              onClick={() => onSelectCategory(activeCategory.searchQuery)}
+              onClick={() => {
+                if (activeCategory.searchQuery.startsWith('/')) {
+                  window.location.href = activeCategory.searchQuery;
+                } else {
+                  onSelectCategory(activeCategory.searchQuery);
+                }
+              }}
               aria-label={`Explore ${activeCategory.primaryTitle}`}
               className="group relative z-30 -mt-8 aspect-[3/4.2] w-[54%] shrink-0 overflow-hidden rounded-[22px] shadow-[0_32px_62px_-16px_rgba(14,23,38,0.34)] transition-all duration-500 hover:-translate-y-1.5 hover:shadow-[0_38px_72px_-16px_rgba(14,23,38,0.44)] focus:outline-none sm:h-[clamp(330px,calc(100vh-300px),420px)] sm:w-auto"
             >
@@ -801,7 +876,13 @@ export function EventInvitationsSection({
             <button
               key={`secondary-${activeCategory.id}`}
               type="button"
-              onClick={() => onSelectCategory(activeCategory.searchQuery)}
+              onClick={() => {
+                if (activeCategory.searchQuery.startsWith('/')) {
+                  window.location.href = activeCategory.searchQuery;
+                } else {
+                  onSelectCategory(activeCategory.searchQuery);
+                }
+              }}
               aria-label={`Browse ${activeCategory.secondaryTitle}`}
               className="group relative z-20 -ml-10 mt-14 aspect-[3/4.2] w-[54%] shrink-0 overflow-hidden rounded-[22px] border border-[#e6dfd0]/80 shadow-[0_24px_48px_-18px_rgba(14,23,38,0.24)] transition-all duration-500 hover:z-40 hover:-translate-y-1.5 hover:shadow-[0_30px_58px_-18px_rgba(14,23,38,0.34)] focus:outline-none sm:-ml-12 sm:mt-16 sm:h-[clamp(330px,calc(100vh-300px),420px)] sm:w-auto"
             >
@@ -817,25 +898,32 @@ export function EventInvitationsSection({
               className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#b98e3b]"
               style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
             >
-              Event Invitations
+              Greetings
             </p>
 
             <h2
               ref={setHeadingRef}
-              className="mt-3 text-[34px] font-medium leading-[1.1] tracking-[-0.025em] text-[#0e1726] sm:text-[40px] lg:text-[46px]"
+              className="mt-3 text-[34px] font-medium leading-[1.12] tracking-[-0.025em] text-[#0e1726] sm:text-[38px] lg:text-[44px]"
               style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
             >
-              <span className="block text-[#c59a42]">
+              <span className="block whitespace-nowrap">
                 <InteractiveBurstPhrase
-                  text="Invite with grace,"
+                  text="Share "
                   startOffset={0}
                   active={headingVisible}
                 />
+                <span className="text-[#c59a42]">
+                  <InteractiveBurstPhrase
+                    text="“Warm wishes”"
+                    startOffset={6}
+                    active={headingVisible}
+                  />
+                </span>
               </span>
-              <span className="block">
+              <span className="block whitespace-nowrap">
                 <InteractiveBurstPhrase
-                  text="celebrate every milestone"
-                  startOffset={18}
+                  text="on every occasion"
+                  startOffset={20}
                   active={headingVisible}
                 />
               </span>
@@ -845,12 +933,12 @@ export function EventInvitationsSection({
               className="mt-4 max-w-[490px] text-[14.5px] leading-[1.65] text-slate-500"
               style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
             >
-              From intimate family pujas to grand weddings—launch an interactive
-              invite link with RSVPs, itinerary &amp; calendar sync.
+              Send digital greeting cards for festivals, national days, jayantis
+              and special days in one tap.
             </p>
 
             <div className="mt-7 max-w-[430px] space-y-3">
-              {INVITATION_CATEGORIES.map((category) => {
+              {GREETINGS_SHOWCASE.map((category) => {
                 const isActive = category.id === activeId;
                 const isGold = category.tone === 'gold';
 
@@ -860,7 +948,13 @@ export function EventInvitationsSection({
                     type="button"
                     onMouseEnter={() => setActiveId(category.id)}
                     onFocus={() => setActiveId(category.id)}
-                    onClick={() => onSelectCategory(category.searchQuery)}
+                    onClick={() => {
+                      if (category.searchQuery.startsWith('/')) {
+                        window.location.href = category.searchQuery;
+                      } else {
+                        onSelectCategory(category.searchQuery);
+                      }
+                    }}
                     className={`group flex w-full items-center justify-between rounded-[6px] border px-5 py-3 text-left transition-all duration-200 ${
                       isActive
                         ? 'border-[#e3d7be] bg-[#faf7f0] shadow-[0_10px_24px_-16px_rgba(14,23,38,0.2)]'

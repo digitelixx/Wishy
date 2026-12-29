@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { INVITATION_CATEGORIES } from './EventInvitationsSection';
 
 interface FestivalGreetingsSectionProps {
   onSelectCategory: (query: string) => void;
@@ -18,7 +19,7 @@ interface FestivalCategoryItem {
 
 /* ==================== HINDU: Magenta Rangoli Diwali + Pastel Holi Splash ==================== */
 
-function DiwaliRangoliCard() {
+export function DiwaliRangoliCard() {
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-gradient-to-b from-[#6e153e] via-[#8c1f43] to-[#420c26] p-5 text-center sm:p-6">
       {/* Decorative marigold toran & brass bells */}
@@ -93,7 +94,7 @@ function DiwaliRangoliCard() {
   );
 }
 
-function HoliSplashCard() {
+export function HoliSplashCard() {
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-[#fffdf8] p-5 text-center">
       {/* Translucent watercolor gulal powder bursts */}
@@ -153,7 +154,7 @@ function HoliSplashCard() {
 
 /* ==================== MUSLIM: Peacock Teal Eid Arch + Twilight Indigo Ramzan ==================== */
 
-function EidPeacockCard() {
+export function EidPeacockCard() {
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-gradient-to-b from-[#0d5452] via-[#093b3c] to-[#042124] p-5 text-center sm:p-6">
       {/* Moroccan pointed arch + hanging lanterns */}
@@ -248,7 +249,7 @@ function RamzanTwilightCard() {
 
 /* ==================== CHRISTIAN: Forest Pine Christmas + Sage Meadow Easter ==================== */
 
-function ChristmasForestCard() {
+export function ChristmasForestCard() {
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-gradient-to-b from-[#174d36] via-[#0f3827] to-[#082116] p-5 text-center sm:p-6">
       {/* Drifting snow dots */}
@@ -319,7 +320,7 @@ function ChristmasForestCard() {
   );
 }
 
-function EasterMeadowCard() {
+export function EasterMeadowCard() {
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-gradient-to-b from-[#f4fae8] via-[#e8f2d8] to-[#d6e7c2] p-5 text-center">
       <div className="pointer-events-none absolute inset-2.5 rounded-[12px] border border-[#5b7d47]/22" />
@@ -363,7 +364,7 @@ function EasterMeadowCard() {
 
 /* ==================== SIKH: Golden Harvest Baisakhi + Cobalt Sanctuary Gurpurab ==================== */
 
-function BaisakhiSunCard() {
+export function BaisakhiSunCard() {
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-gradient-to-b from-[#fae07a] via-[#edaa3a] to-[#c4661a] p-5 text-center sm:p-6">
       {/* Radiant sunburst arcs */}
@@ -419,7 +420,7 @@ function BaisakhiSunCard() {
   );
 }
 
-function GurpurabCobaltCard() {
+export function GurpurabCobaltCard() {
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-gradient-to-b from-[#1e4a8c] via-[#153466] to-[#0d2042] p-5 text-center">
       {/* Sanctuary arch & water reflection lines */}
@@ -465,7 +466,7 @@ function GurpurabCobaltCard() {
 
 /* ==================== NATIONAL & NEW YEAR: Rose-Gold Fireworks 2027 + Tricolor Ribbon ==================== */
 
-function NewYearFireworksCard() {
+export function NewYearFireworksCard() {
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-gradient-to-b from-[#2f2329] via-[#1c161a] to-[#0f0b0e] p-5 text-center sm:p-6">
       {/* Exploding rose-gold geometric firework bursts */}
@@ -519,7 +520,7 @@ function NewYearFireworksCard() {
   );
 }
 
-function RepublicTricolorCard() {
+export function RepublicTricolorCard() {
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-white p-5 text-center">
       {/* Bold flowing saffron & forest-green tricolor ribbons */}
@@ -581,63 +582,65 @@ function RepublicTricolorCard() {
   );
 }
 
-const FESTIVAL_CATEGORIES: FestivalCategoryItem[] = [
-  {
-    id: 'hindu',
-    label: 'Hindu',
-    searchQuery: 'Diwali',
-    tone: 'gold',
-    glowColor: 'rgba(218, 128, 86, 0.24)',
-    primaryTitle: 'Happy Diwali Rangoli Card',
-    secondaryTitle: 'Happy Holi Splash Card',
-    renderPrimary: () => <DiwaliRangoliCard />,
-    renderSecondary: () => <HoliSplashCard />,
-  },
-  {
-    id: 'muslim',
-    label: 'Muslim',
-    searchQuery: 'Eid',
-    tone: 'navy',
-    glowColor: 'rgba(38, 148, 140, 0.22)',
-    primaryTitle: 'Eid Mubarak Peacock Card',
-    secondaryTitle: 'Ramzan Kareem Twilight Card',
-    renderPrimary: () => <EidPeacockCard />,
-    renderSecondary: () => <RamzanTwilightCard />,
-  },
-  {
-    id: 'christian',
-    label: 'Christian',
-    searchQuery: 'Christmas',
-    tone: 'gold',
-    glowColor: 'rgba(54, 128, 88, 0.22)',
-    primaryTitle: 'Merry Christmas Forest Card',
-    secondaryTitle: 'Happy Easter Meadow Card',
-    renderPrimary: () => <ChristmasForestCard />,
-    renderSecondary: () => <EasterMeadowCard />,
-  },
-  {
-    id: 'sikh',
-    label: 'Sikh',
-    searchQuery: 'Baisakhi',
-    tone: 'navy',
-    glowColor: 'rgba(232, 168, 52, 0.26)',
-    primaryTitle: 'Happy Baisakhi Harvest Card',
-    secondaryTitle: 'Gurpurab Cobalt Sanctuary Card',
-    renderPrimary: () => <BaisakhiSunCard />,
-    renderSecondary: () => <GurpurabCobaltCard />,
-  },
-  {
-    id: 'national',
-    label: 'National & New Year',
-    searchQuery: 'New Year',
-    tone: 'gold',
-    glowColor: 'rgba(214, 148, 126, 0.24)',
-    primaryTitle: 'Happy New Year 2027 Fireworks Card',
-    secondaryTitle: '26 January Republic Day Card',
-    renderPrimary: () => <NewYearFireworksCard />,
-    renderSecondary: () => <RepublicTricolorCard />,
-  },
-];
+function getInvitationShowcaseCategories(): FestivalCategoryItem[] {
+  return [
+    {
+      id: 'wedding',
+      label: 'Wedding',
+      searchQuery: '/invitations/wedding',
+      tone: 'gold',
+      glowColor: INVITATION_CATEGORIES[0].glowColor,
+      primaryTitle: INVITATION_CATEGORIES[0].primaryTitle,
+      secondaryTitle: INVITATION_CATEGORIES[0].secondaryTitle,
+      renderPrimary: () => INVITATION_CATEGORIES[0].renderPrimary(),
+      renderSecondary: () => INVITATION_CATEGORIES[0].renderSecondary(),
+    },
+    {
+      id: 'birthday-anniversary',
+      label: 'Birthday & Anniversary',
+      searchQuery: '/invitations/birthday',
+      tone: 'navy',
+      glowColor: INVITATION_CATEGORIES[1].glowColor,
+      primaryTitle: INVITATION_CATEGORIES[1].primaryTitle,
+      secondaryTitle: INVITATION_CATEGORIES[1].secondaryTitle,
+      renderPrimary: () => INVITATION_CATEGORIES[1].renderPrimary(),
+      renderSecondary: () => INVITATION_CATEGORIES[1].renderSecondary(),
+    },
+    {
+      id: 'baby-kids',
+      label: 'Baby & Kids',
+      searchQuery: '/invitations/baby-kids',
+      tone: 'gold',
+      glowColor: INVITATION_CATEGORIES[2].glowColor,
+      primaryTitle: INVITATION_CATEGORIES[2].primaryTitle,
+      secondaryTitle: INVITATION_CATEGORIES[2].secondaryTitle,
+      renderPrimary: () => INVITATION_CATEGORIES[2].renderPrimary(),
+      renderSecondary: () => INVITATION_CATEGORIES[2].renderSecondary(),
+    },
+    {
+      id: 'puja-ceremonies',
+      label: 'Puja & Ceremonies',
+      searchQuery: '/invitations/puja-ceremonies',
+      tone: 'navy',
+      glowColor: INVITATION_CATEGORIES[3].glowColor,
+      primaryTitle: INVITATION_CATEGORIES[3].primaryTitle,
+      secondaryTitle: INVITATION_CATEGORIES[3].secondaryTitle,
+      renderPrimary: () => INVITATION_CATEGORIES[3].renderPrimary(),
+      renderSecondary: () => INVITATION_CATEGORIES[3].renderSecondary(),
+    },
+    {
+      id: 'parties-business',
+      label: 'Parties & Business',
+      searchQuery: '/invitations/parties',
+      tone: 'gold',
+      glowColor: INVITATION_CATEGORIES[4].glowColor,
+      primaryTitle: INVITATION_CATEGORIES[4].primaryTitle,
+      secondaryTitle: INVITATION_CATEGORIES[4].secondaryTitle,
+      renderPrimary: () => INVITATION_CATEGORIES[4].renderPrimary(),
+      renderSecondary: () => INVITATION_CATEGORIES[4].renderSecondary(),
+    },
+  ];
+}
 
 function triggerCharBurst(element: HTMLElement) {
   if (
@@ -728,7 +731,8 @@ function FestSparkleStar({
 export function FestivalGreetingsSection({
   onSelectCategory,
 }: FestivalGreetingsSectionProps) {
-  const [activeId, setActiveId] = useState(FESTIVAL_CATEGORIES[0].id);
+  const festivalCategories = getInvitationShowcaseCategories();
+  const [activeId, setActiveId] = useState(festivalCategories[0].id);
   const [headingVisible, setHeadingVisible] = useState(false);
   const [headingRef, setHeadingRef] = useState<HTMLHeadingElement | null>(null);
 
@@ -752,8 +756,8 @@ export function FestivalGreetingsSection({
   }, [headingRef, headingVisible]);
 
   const activeCategory =
-    FESTIVAL_CATEGORIES.find((item) => item.id === activeId) ??
-    FESTIVAL_CATEGORIES[0];
+    festivalCategories.find((item) => item.id === activeId) ??
+    festivalCategories[0];
 
   return (
     <section
@@ -768,32 +772,32 @@ export function FestivalGreetingsSection({
               className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#b98e3b]"
               style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
             >
-              Festival Greetings
+              Event invitations
             </p>
 
             <h2
               ref={setHeadingRef}
-              className="mt-3 text-[34px] font-medium leading-[1.1] tracking-[-0.025em] text-[#0e1726] sm:text-[40px] lg:text-[46px]"
+              className="mt-3 text-[34px] font-medium leading-[1.12] tracking-[-0.025em] text-[#0e1726] sm:text-[38px] lg:text-[44px]"
               style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
             >
-              <span className="block">
+              <span className="block whitespace-nowrap">
                 <InteractiveBurstPhrase
-                  text="Share "
+                  text="Invite with "
                   startOffset={0}
                   active={headingVisible}
                 />
                 <span className="text-[#c59a42]">
                   <InteractiveBurstPhrase
-                    text="“Warm wishes”"
-                    startOffset={6}
+                    text="“Love & style”"
+                    startOffset={12}
                     active={headingVisible}
                   />
                 </span>
               </span>
-              <span className="block">
+              <span className="block whitespace-nowrap">
                 <InteractiveBurstPhrase
-                  text="on every festival"
-                  startOffset={20}
+                  text="for every occasion"
+                  startOffset={26}
                   active={headingVisible}
                 />
               </span>
@@ -803,12 +807,12 @@ export function FestivalGreetingsSection({
               className="mt-4 max-w-[460px] text-[14.5px] leading-[1.65] text-slate-500"
               style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
             >
-              Send heartfelt digital greeting cards for national, religious,
-              New Year, and jayanti celebrations in one tap.
+              Create a digital invitation, add your details and share it in one
+              tap.
             </p>
 
             <div className="mt-7 max-w-[430px] space-y-3">
-              {FESTIVAL_CATEGORIES.map((category) => {
+              {festivalCategories.map((category) => {
                 const isActive = category.id === activeId;
                 const isGold = category.tone === 'gold';
 
@@ -818,7 +822,13 @@ export function FestivalGreetingsSection({
                     type="button"
                     onMouseEnter={() => setActiveId(category.id)}
                     onFocus={() => setActiveId(category.id)}
-                    onClick={() => onSelectCategory(category.searchQuery)}
+                    onClick={() => {
+                      if (category.searchQuery.startsWith('/')) {
+                        window.location.href = category.searchQuery;
+                      } else {
+                        onSelectCategory(category.searchQuery);
+                      }
+                    }}
                     className={`group flex w-full items-center justify-between rounded-[6px] border px-5 py-3 text-left transition-all duration-200 ${isActive
                       ? 'border-[#e3d7be] bg-[#faf7f0] shadow-[0_10px_24px_-16px_rgba(14,23,38,0.2)]'
                       : 'border-transparent bg-[#f4f5f7] hover:border-[#e3d7be] hover:bg-[#faf7f0]'
@@ -977,7 +987,13 @@ export function FestivalGreetingsSection({
             <button
               key={`primary-${activeCategory.id}`}
               type="button"
-              onClick={() => onSelectCategory(activeCategory.searchQuery)}
+              onClick={() => {
+                if (activeCategory.searchQuery.startsWith('/')) {
+                  window.location.href = activeCategory.searchQuery;
+                } else {
+                  onSelectCategory(activeCategory.searchQuery);
+                }
+              }}
               aria-label={`Explore ${activeCategory.primaryTitle}`}
               className="group relative z-30 -mt-8 aspect-[3/4.2] w-[54%] shrink-0 overflow-hidden rounded-[22px] shadow-[0_32px_62px_-16px_rgba(14,23,38,0.44)] transition-all duration-500 hover:-translate-y-1.5 hover:shadow-[0_38px_72px_-16px_rgba(14,23,38,0.52)] focus:outline-none sm:h-[clamp(330px,calc(100vh-300px),420px)] sm:w-auto"
             >
@@ -990,7 +1006,13 @@ export function FestivalGreetingsSection({
             <button
               key={`secondary-${activeCategory.id}`}
               type="button"
-              onClick={() => onSelectCategory(activeCategory.searchQuery)}
+              onClick={() => {
+                if (activeCategory.searchQuery.startsWith('/')) {
+                  window.location.href = activeCategory.searchQuery;
+                } else {
+                  onSelectCategory(activeCategory.searchQuery);
+                }
+              }}
               aria-label={`Browse ${activeCategory.secondaryTitle}`}
               className="group relative z-20 -ml-10 mt-14 aspect-[3/4.2] w-[54%] shrink-0 overflow-hidden rounded-[22px] border border-[#e6dfd0]/80 shadow-[0_24px_48px_-18px_rgba(14,23,38,0.24)] transition-all duration-500 hover:z-40 hover:-translate-y-1.5 hover:shadow-[0_30px_58px_-18px_rgba(14,23,38,0.32)] focus:outline-none sm:-ml-12 sm:mt-16 sm:h-[clamp(330px,calc(100vh-300px),420px)] sm:w-auto"
             >

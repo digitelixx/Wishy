@@ -1,15 +1,50 @@
 import { ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ALL_SUPER_CATEGORIES,
   findSuperCategoryByInput,
+  type SuperCategoryGroup,
   type SuperCategoryMeta,
 } from '../data/superCategoryCatalog';
-import { SuperCategoryArtwork } from '../data/superCategoryIcons';
+
+type TemplateGroupFilter = 'all' | SuperCategoryGroup;
+
+function normalizeGroupParam(raw: string): TemplateGroupFilter | null {
+  const v = raw.trim().toLowerCase();
+  if (v === 'greetings' || v === 'festival') return 'greetings';
+  if (v === 'invitations' || v === 'event') return 'invitations';
+  if (v === 'wishes') return 'wishes';
+  if (v === 'business') return 'business';
+  if (v === 'all') return 'all';
+  return null;
+}
+
+const PILL_PAGE_SIZE = 16;
+
+const GROUP_LABEL_MAP: Record<TemplateGroupFilter, string> = {
+  all: 'All invitation & greeting designs',
+  greetings: 'Greetings',
+  invitations: 'Invitations',
+  wishes: 'Wishes',
+  business: 'Business',
+};
+
+const MAIN_TAB_CARDS: Array<{
+  id: TemplateGroupFilter;
+  label: string;
+}> = [
+  { id: 'all', label: 'All' },
+  { id: 'greetings', label: 'Greetings' },
+  { id: 'invitations', label: 'Invitations' },
+  { id: 'wishes', label: 'Wishes' },
+  { id: 'business', label: 'Business' },
+];
 import {
   TrendingFrameCard,
   type TrendingFrameSpec,
 } from './ExploreTrendingSection';
+import { MainTabIllustration } from './MainTabIllustrations';
+import { InteractiveBurstPhrase } from './TrendingSection';
 import { Header, WishyLogo, type Currency } from './Header';
 
 interface PublicTemplate {
@@ -93,39 +128,15 @@ function SuperCategoryTile({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`group relative flex h-[72px] w-full items-center justify-between overflow-hidden rounded-[12px] px-3 py-2 text-left transition-all duration-200 focus:outline-none sm:h-[76px] sm:px-3.5 ${
+      title={meta.name}
+      className={`whitespace-nowrap rounded-[8px] border px-4 py-2 text-[13px] font-bold transition-all duration-200 focus:outline-none ${
         active
-          ? 'ring-2 ring-[#0e1726] ring-offset-2 shadow-[0_14px_28px_-14px_rgba(14,23,38,0.28)]'
-          : 'border border-black/[0.04] hover:-translate-y-0.5 hover:shadow-[0_12px_26px_-14px_rgba(14,23,38,0.18)]'
+          ? 'border-[#c59a42] bg-[#c59a42] text-white shadow-xs'
+          : 'border-[#e4e1d8] bg-white text-[#0e1726] hover:border-[#c59a42] hover:text-[#c59a42]'
       }`}
-      style={{ background: meta.tileGradient }}
+      style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
     >
-      <div className="relative z-10 min-w-0 pr-1.5">
-        <span
-          className="block text-[12px] font-bold leading-[1.2] tracking-[-0.01em] text-[#0e1726] sm:text-[13px]"
-          style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-        >
-          {meta.name}
-        </span>
-      </div>
-
-      {/* Layered Miniature Invitation Preview Card peeking on right (Image 4 style) */}
-      <div
-        className="pointer-events-none relative h-[54px] w-[40px] shrink-0 translate-y-1.5 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:scale-[1.06] sm:h-[58px] sm:w-[44px]"
-        aria-hidden="true"
-      >
-        {/* Subtle backing card */}
-        <div
-          className="absolute inset-0 -rotate-6 rounded-[8px] opacity-45 shadow-sm"
-          style={{ backgroundColor: meta.miniBorder }}
-        />
-        {/* Front mini illustrated card */}
-        <div
-          className={`absolute inset-0 overflow-hidden rounded-[7px] border border-white/80 shadow-[0_6px_14px_-5px_rgba(14,23,38,0.28)] ${meta.miniRotate}`}
-        >
-          <SuperCategoryArtwork id={meta.id} />
-        </div>
-      </div>
+      {meta.name}
     </button>
   );
 }
@@ -137,33 +148,36 @@ export function TemplatesPageApp() {
     PublicSuperCategory[]
   >([]);
   const [apiCategories, setApiCategories] = useState<PublicCategory[]>([]);
-  const [activeGroup, setActiveGroup] = useState<'all' | 'event' | 'festival'>('all');
+  const [activeGroup, setActiveGroup] = useState<TemplateGroupFilter>('all');
   const [activeSuperId, setActiveSuperId] = useState<string>('all');
   const [activeSub, setActiveSub] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(true);
+  const [pillPage, setPillPage] = useState<number>(0);
+  const [headingVisible, setHeadingVisible] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
-  const scrollerRef = useRef<HTMLDivElement>(null);
 
-  // Hydrate URL params (?group=event|festival&category=birthday&q=Haldi)
+  useEffect(() => {
+    setHeadingVisible(true);
+  }, []);
+
+  // Hydrate URL params (?group=greetings|invitations|wishes|business&category=birthday&q=Haldi)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const q = params.get('q') ?? '';
     const cat = params.get('category') ?? '';
-    const grp = params.get('group') ?? '';
+    const grp = normalizeGroupParam(params.get('group') ?? '');
     setSearchQuery(q);
 
     const matched = findSuperCategoryByInput(q, cat);
     if (matched) {
-      setActiveGroup(grp === 'event' || grp === 'festival' ? grp : matched.group);
+      setActiveGroup(grp && grp !== 'all' ? grp : matched.group);
       setActiveSuperId(matched.id);
       const exactSub = matched.subCategories.find(
         (sub) => sub.toLowerCase() === q.trim().toLowerCase()
       );
       setActiveSub(exactSub ?? null);
     } else {
-      setActiveGroup(grp === 'event' || grp === 'festival' ? grp : 'all');
+      setActiveGroup(grp ?? 'all');
       setActiveSuperId('all');
       setActiveSub(null);
     }
@@ -224,39 +238,43 @@ export function TemplatesPageApp() {
     return merged;
   }, [apiSuperCategories, apiCategories]);
 
-  // Super categories filtered by Main Category tab (All / Event Invitations / Festival Greetings)
+  // Super categories filtered by Main Category tab (All / Greetings / Invitations / Wishes / Business)
   const visibleSuperCategories = useMemo(() => {
     if (activeGroup === 'all') return superCategories;
     return superCategories.filter((sc) => sc.group === activeGroup);
   }, [superCategories, activeGroup]);
 
-  const updateScrollButtons = () => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  };
+  const totalPillPages = Math.max(
+    1,
+    Math.ceil(visibleSuperCategories.length / PILL_PAGE_SIZE)
+  );
+  const safePillPage = Math.min(pillPage, totalPillPages - 1);
+  const pagedSuperCategories = useMemo(() => {
+    if (visibleSuperCategories.length <= PILL_PAGE_SIZE) {
+      return visibleSuperCategories;
+    }
+    const start = safePillPage * PILL_PAGE_SIZE;
+    return visibleSuperCategories.slice(start, start + PILL_PAGE_SIZE);
+  }, [visibleSuperCategories, safePillPage]);
 
+  // Keep the currently active category pill in view across pages
   useEffect(() => {
-    updateScrollButtons();
-    window.addEventListener('resize', updateScrollButtons);
-    return () => window.removeEventListener('resize', updateScrollButtons);
-  }, [visibleSuperCategories.length]);
-
-  const scrollStrip = (direction: 'left' | 'right') => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const distance = Math.max(480, el.clientWidth * 0.72);
-    el.scrollBy({
-      left: direction === 'right' ? distance : -distance,
-      behavior: 'smooth',
-    });
-  };
+    if (activeSuperId === 'all') return;
+    const idx = visibleSuperCategories.findIndex(
+      (sc) => sc.id === activeSuperId
+    );
+    if (idx >= 0) {
+      const targetPage = Math.floor(idx / PILL_PAGE_SIZE);
+      if (targetPage !== pillPage) {
+        setPillPage(targetPage);
+      }
+    }
+  }, [activeSuperId, visibleSuperCategories]);
 
   const syncUrl = (
     nextCategoryId: string,
     nextQuery: string,
-    nextGroup: 'all' | 'event' | 'festival' = activeGroup
+    nextGroup: TemplateGroupFilter = activeGroup
   ) => {
     const url = new URL(window.location.href);
     if (nextGroup && nextGroup !== 'all') {
@@ -298,13 +316,13 @@ export function TemplatesPageApp() {
     return items;
   }, [activeSuper, apiCategories]);
 
-  const handleSelectGroup = (nextGroup: 'all' | 'event' | 'festival') => {
+  const handleSelectGroup = (nextGroup: TemplateGroupFilter) => {
     setActiveGroup(nextGroup);
     setActiveSuperId('all');
     setActiveSub(null);
     setSearchQuery('');
+    setPillPage(0);
     syncUrl('all', '', nextGroup);
-    scrollerRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
   };
 
   const handleSelectSuper = (meta: SuperCategoryMeta) => {
@@ -351,11 +369,16 @@ export function TemplatesPageApp() {
     }
   };
 
-  const handleSelectOccasion = (
-    label: string,
-    section: 'Event Invitations' | 'Festival Greetings'
-  ) => {
-    const targetGroup = section === 'Event Invitations' ? 'event' : 'festival';
+  const handleSelectOccasion = (label: string, section: string) => {
+    const lower = section.toLowerCase();
+    const targetGroup: TemplateGroupFilter =
+      lower.includes('wish')
+        ? 'wishes'
+        : lower.includes('business')
+          ? 'business'
+          : lower.includes('event') || lower.includes('invitation')
+            ? 'invitations'
+            : 'greetings';
     setActiveGroup(targetGroup);
     const matched = findSuperCategoryByInput(label, '');
     if (matched) {
@@ -380,8 +403,8 @@ export function TemplatesPageApp() {
     const names = new Set(
       visibleSuperCategories.map((sc) => sc.name.toLowerCase())
     );
-    if (activeGroup === 'event') names.add('events & celebrations');
-    if (activeGroup === 'festival') names.add('seasonal & holidays');
+    if (activeGroup === 'invitations') names.add('events & celebrations');
+    if (activeGroup === 'greetings') names.add('seasonal & holidays');
     return names;
   }, [visibleSuperCategories, activeGroup]);
 
@@ -430,11 +453,7 @@ export function TemplatesPageApp() {
       ? activeSuper.name
       : searchQuery.trim()
         ? `Results for “${searchQuery.trim()}”`
-        : activeGroup === 'event'
-          ? 'Event Invitations'
-          : activeGroup === 'festival'
-            ? 'Festival Greetings'
-            : 'All invitation & greeting designs';
+        : GROUP_LABEL_MAP[activeGroup];
 
   const totalCount = matchedLiveTemplates.length;
 
@@ -457,83 +476,84 @@ export function TemplatesPageApp() {
 
       <main className="flex-1 bg-white py-10 lg:py-12">
         <div className="mx-auto w-full max-w-[1560px] px-6 sm:px-10 lg:px-14">
-          {/* 1. Main Categories ("Event Invitations" & "Festival Greetings") + Pastel Super-Category Strip */}
+          {/* 1. Centered Heading + Tabs + Warm Sand 2-Row Category Tiles */}
           <section aria-label="Explore templates by category">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-3 sm:gap-5">
-                <h1
-                  className="text-[28px] font-medium leading-tight tracking-[-0.025em] text-[#0e1726] sm:text-[32px]"
-                  style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
-                >
-                  Explore templates
-                </h1>
+            <div className="flex flex-col items-center text-center">
+              <h1
+                className="text-[34px] font-medium leading-tight tracking-[-0.025em] text-[#0e1726] sm:text-[40px] lg:text-[46px]"
+                style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
+              >
+                <span className="whitespace-nowrap">
+                  <InteractiveBurstPhrase
+                    text="Explore "
+                    startOffset={0}
+                    active={headingVisible}
+                  />
+                  <span className="text-[#c59a42]">
+                    <InteractiveBurstPhrase
+                      text="templates"
+                      startOffset={8}
+                      active={headingVisible}
+                    />
+                  </span>
+                </span>
+              </h1>
 
-                {/* Main Category Switcher */}
-                <div
-                  className="flex flex-wrap items-center gap-1.5"
-                  role="tablist"
-                  aria-label="Main template categories"
-                >
-                  {[
-                    { id: 'all' as const, label: 'All' },
-                    { id: 'event' as const, label: 'Event Invitations' },
-                    { id: 'festival' as const, label: 'Festival Greetings' },
-                  ].map((tab) => {
-                    const isActive = activeGroup === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        onClick={() => handleSelectGroup(tab.id)}
-                        className={`rounded-[6px] border px-3.5 py-1.5 text-[12.5px] font-bold transition ${
+              {/* Main Category Illustrated Cards (Centered) */}
+              <div
+                className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:gap-3.5"
+                role="tablist"
+                aria-label="Main template categories"
+              >
+                {MAIN_TAB_CARDS.map((tab) => {
+                  const isActive = activeGroup === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => handleSelectGroup(tab.id)}
+                      className={`group flex w-[144px] shrink-0 flex-col overflow-hidden rounded-[14px] border text-center transition-all duration-300 focus:outline-none sm:w-[166px] lg:w-[182px] ${
+                        isActive
+                          ? 'border-[#c59a42] bg-[#fffaf0] shadow-[0_14px_28px_-12px_rgba(197,154,66,0.45)]'
+                          : 'border-[#e7e1d4] bg-white shadow-[0_6px_18px_-12px_rgba(14,23,38,0.14)] hover:-translate-y-0.5 hover:border-[#c59a42]/80 hover:shadow-[0_14px_24px_-12px_rgba(14,23,38,0.2)]'
+                      }`}
+                    >
+                      <div className="h-[74px] w-full overflow-hidden sm:h-[82px] lg:h-[86px]">
+                        <MainTabIllustration id={tab.id} />
+                      </div>
+                      <span
+                        className={`w-full border-t py-2 text-[13.5px] font-bold leading-tight tracking-[-0.01em] transition-colors ${
                           isActive
-                            ? 'border-[#0e1726] bg-[#0e1726] text-white shadow-xs'
-                            : 'border-[#e4e1d8] bg-white text-[#0e1726] hover:border-[#c9a14e] hover:bg-[#fcfaf5]'
+                            ? 'border-[#c59a42] bg-[#c59a42] text-white'
+                            : 'border-[#f0ebe1] bg-white text-[#0e1726] group-hover:text-[#9b762a]'
                         }`}
                         style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
                       >
                         {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-
-              {(activeGroup !== 'all' || activeSuper || searchQuery.trim()) && (
-                <button
-                  type="button"
-                  onClick={handleClearAll}
-                  className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#e4e1d8] bg-white px-3.5 py-1.5 text-[12px] font-semibold text-[#0e1726] transition hover:border-[#0e1726]"
-                  style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-                >
-                  <X className="h-3.5 w-3.5" />
-                  <span>Reset filter</span>
-                </button>
-              )}
             </div>
 
-            <div className="relative mt-5">
-              {/* Left floating scroll arrow */}
-              {canScrollLeft && (
+            <div className="mx-auto mt-6 flex w-fit max-w-full items-center justify-center gap-3 sm:gap-4">
+              {totalPillPages > 1 && (
                 <button
                   type="button"
-                  onClick={() => scrollStrip('left')}
-                  aria-label="Scroll categories left"
-                  className="absolute -left-3 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#e6e2d8] bg-white text-[#0e1726] shadow-[0_8px_22px_-6px_rgba(14,23,38,0.22)] transition hover:scale-105 hover:border-[#0e1726] sm:flex"
+                  onClick={() => setPillPage((p) => Math.max(0, p - 1))}
+                  disabled={safePillPage === 0}
+                  aria-label="Previous categories"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e6e2d8] bg-white text-[#0e1726] shadow-sm transition hover:border-[#c59a42] hover:text-[#c59a42] disabled:cursor-not-allowed disabled:opacity-35"
                 >
-                  <ChevronLeft className="h-4.5 w-4.5" />
+                  <ChevronLeft className="h-4 w-4" />
                 </button>
               )}
 
-              {/* 2-Row Horizontal Super-Category Strip */}
-              <div
-                ref={scrollerRef}
-                onScroll={updateScrollButtons}
-                className="grid auto-cols-[164px] grid-flow-col grid-rows-2 gap-3 overflow-x-auto pb-2 pt-1 scroll-smooth [scrollbar-width:none] sm:auto-cols-[182px] sm:gap-3.5 [&::-webkit-scrollbar]:hidden"
-              >
-                {visibleSuperCategories.map((meta) => (
+              <div className="flex min-w-0 max-w-[1220px] flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+                {pagedSuperCategories.map((meta) => (
                   <SuperCategoryTile
                     key={meta.id}
                     meta={meta}
@@ -543,15 +563,17 @@ export function TemplatesPageApp() {
                 ))}
               </div>
 
-              {/* Right floating scroll arrow */}
-              {canScrollRight && (
+              {totalPillPages > 1 && (
                 <button
                   type="button"
-                  onClick={() => scrollStrip('right')}
-                  aria-label="Scroll categories right"
-                  className="absolute -right-3 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#e6e2d8] bg-white text-[#0e1726] shadow-[0_8px_22px_-6px_rgba(14,23,38,0.22)] transition hover:scale-105 hover:border-[#0e1726] sm:flex"
+                  onClick={() =>
+                    setPillPage((p) => Math.min(totalPillPages - 1, p + 1))
+                  }
+                  disabled={safePillPage >= totalPillPages - 1}
+                  aria-label="Next categories"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e6e2d8] bg-white text-[#0e1726] shadow-sm transition hover:border-[#c59a42] hover:text-[#c59a42] disabled:cursor-not-allowed disabled:opacity-35"
                 >
-                  <ChevronRight className="h-4.5 w-4.5" />
+                  <ChevronRight className="h-4 w-4" />
                 </button>
               )}
             </div>
@@ -560,25 +582,10 @@ export function TemplatesPageApp() {
           {/* 2. Sub-Category Filter Chips (appears when a Super Category is clicked) */}
           {activeSuper && activeSubCategories.length > 0 && (
             <div
-              className="mt-7 flex flex-wrap items-center gap-2 border-t border-[#efede7] pt-6"
+              className="mt-3.5 flex flex-wrap items-center justify-center gap-2 border-t border-[#efede7] pt-3.5"
               role="tablist"
               aria-label={`${activeSuper.name} sub-categories`}
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeSub === null}
-                onClick={() => handleSelectSub(null)}
-                className={`rounded-[6px] border px-3.5 py-1.5 text-[12px] font-semibold transition ${
-                  activeSub === null
-                    ? 'border-[#0e1726] bg-[#0e1726] text-white'
-                    : 'border-[#e4e1d8] bg-white text-[#0e1726] hover:border-[#c9a14e] hover:bg-[#fcfaf5]'
-                }`}
-                style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-              >
-                All {activeSuper.name}
-              </button>
-
               {activeSubCategories.map((sub) => {
                 const isSelected = activeSub === sub;
                 return (
@@ -587,7 +594,7 @@ export function TemplatesPageApp() {
                     type="button"
                     role="tab"
                     aria-selected={isSelected}
-                    onClick={() => handleSelectSub(sub)}
+                    onClick={() => handleSelectSub(isSelected ? null : sub)}
                     className={`rounded-[6px] border px-3.5 py-1.5 text-[12px] font-medium transition ${
                       isSelected
                         ? 'border-[#0e1726] bg-[#0e1726] text-white'
@@ -611,7 +618,18 @@ export function TemplatesPageApp() {
               >
                 {sectionHeading}
               </h2>
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                {(activeGroup !== 'all' || activeSuper || searchQuery.trim()) && (
+                  <button
+                    type="button"
+                    onClick={handleClearAll}
+                    className="inline-flex items-center gap-1 rounded-[6px] border border-[#e4e1d8] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#0e1726] transition hover:border-[#0e1726]"
+                    style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>Reset</span>
+                  </button>
+                )}
                 <a
                   href="/editor?mode=own"
                   className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#d6bd85] bg-[#faf5e8] px-3.5 py-1.5 text-[12px] font-bold text-[#8c641c] transition hover:border-[#0e1726] hover:bg-[#0e1726] hover:text-white"

@@ -20,9 +20,12 @@ superCategoriesRoute.use('*', requireAdminAuth);
 
 superCategoriesRoute.get('/', async (c) => {
   const query = PaginationQuerySchema.safeParse(c.req.query());
-  const { page, limit, search, status } = query.success
-    ? query.data
-    : { page: 1, limit: 50, search: undefined, status: undefined };
+  const rawLimit = Number(c.req.query('limit') ?? 200);
+  const page = query.success ? query.data.page : 1;
+  const limit = Number.isFinite(rawLimit) ? Math.min(500, Math.max(1, rawLimit)) : 200;
+  const search = c.req.query('search')?.trim();
+  const status = c.req.query('status')?.trim();
+  const section = c.req.query('section')?.trim();
 
   const db = drizzle(c.env.DB);
   const rows = await db
@@ -32,6 +35,7 @@ superCategoriesRoute.get('/', async (c) => {
 
   const filtered = rows.filter((row) => {
     if (status && status !== 'all' && row.status !== status) return false;
+    if (section && section !== 'all' && row.section !== section) return false;
     if (
       search &&
       !row.name.toLowerCase().includes(search.toLowerCase()) &&
@@ -91,6 +95,7 @@ superCategoriesRoute.post('/', async (c) => {
     .values({
       name: parsed.data.name,
       slug,
+      section: parsed.data.section ?? 'invitations',
       description: parsed.data.description ?? '',
       imageUrl: parsed.data.imageUrl ?? null,
       sortOrder: parsed.data.sortOrder,
@@ -132,6 +137,7 @@ superCategoriesRoute.put('/:id', async (c) => {
     .set({
       name: parsed.data.name,
       slug,
+      section: parsed.data.section ?? 'invitations',
       description: parsed.data.description ?? '',
       imageUrl: parsed.data.imageUrl ?? null,
       sortOrder: parsed.data.sortOrder,
@@ -146,6 +152,27 @@ superCategoriesRoute.put('/:id', async (c) => {
   }
 
   return ok(c, updated[0]);
+});
+
+superCategoriesRoute.post('/reorder', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const items = Array.isArray(body?.items) ? body.items : null;
+  if (!items) {
+    return fail(c, 'VALIDATION_ERROR', 'Provide items array of { id, sortOrder }', 400);
+  }
+  const db = drizzle(c.env.DB);
+  const now = new Date().toISOString();
+  for (const raw of items) {
+    const id = Number(raw?.id);
+    const sortOrder = Number(raw?.sortOrder);
+    if (Number.isInteger(id) && id > 0 && Number.isFinite(sortOrder)) {
+      await db
+        .update(superCategories)
+        .set({ sortOrder: Math.max(0, Math.round(sortOrder)), updatedAt: now })
+        .where(eq(superCategories.id, id));
+    }
+  }
+  return ok(c, { updated: items.length });
 });
 
 superCategoriesRoute.patch('/:id/status', async (c) => {

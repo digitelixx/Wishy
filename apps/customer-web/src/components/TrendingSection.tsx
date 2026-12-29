@@ -85,7 +85,7 @@ function triggerCharBurst(element: HTMLElement) {
   );
 }
 
-function InteractiveBurstPhrase({
+export function InteractiveBurstPhrase({
   text,
   startOffset,
   active,

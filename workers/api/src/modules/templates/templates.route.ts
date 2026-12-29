@@ -9,6 +9,7 @@ import {
 import type { Env } from '../../config/env';
 import {
   categories,
+  superCategories,
   templates,
   templateVersions,
 } from '../../../../../database/schema/index';
@@ -47,7 +48,9 @@ templatesRoute.get('/', async (c) => {
     ? query.data
     : { page: 1, limit: 20, search: undefined, status: undefined };
   const tier = c.req.query('tier');
-  const categoryIdParam = c.req.query('categoryId');
+  const sectionParam = c.req.query('section')?.trim();
+  const superCategoryIdParam = c.req.query('superCategoryId')?.trim();
+  const categoryIdParam = c.req.query('categoryId')?.trim();
 
   const db = drizzle(c.env.DB);
   const rows = await db
@@ -58,6 +61,9 @@ templatesRoute.get('/', async (c) => {
       description: templates.description,
       categoryId: templates.categoryId,
       categoryName: categories.name,
+      superCategoryId: categories.superCategoryId,
+      superCategoryName: superCategories.name,
+      section: superCategories.section,
       previewUrl: templates.previewUrl,
       originalAssetUrl: templates.originalAssetUrl,
       designJson: templates.designJson,
@@ -77,11 +83,22 @@ templatesRoute.get('/', async (c) => {
     })
     .from(templates)
     .leftJoin(categories, eq(templates.categoryId, categories.id))
+    .leftJoin(superCategories, eq(categories.superCategoryId, superCategories.id))
     .orderBy(desc(templates.createdAt));
 
   const filtered = rows.filter((row) => {
     if (status && status !== 'all' && row.status !== status) return false;
     if (tier && tier !== 'all' && row.tier !== tier) return false;
+    if (sectionParam && sectionParam !== 'all' && row.section !== sectionParam) {
+      return false;
+    }
+    if (
+      superCategoryIdParam &&
+      superCategoryIdParam !== 'all' &&
+      row.superCategoryId !== Number(superCategoryIdParam)
+    ) {
+      return false;
+    }
     if (
       categoryIdParam &&
       categoryIdParam !== 'all' &&

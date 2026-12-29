@@ -7,6 +7,11 @@ import {
   type DetectedFontStyleKind,
   type FontMatchCandidate,
 } from './fontStyleMatcher';
+import {
+  buildTextMaskFromImage,
+  recognizeLineByGlyphMatching,
+  segmentLineBandsFromMask,
+} from './pureCodeOcr';
 
 export interface WizardTextLayer {
   id: string;
@@ -563,102 +568,9 @@ export async function autoAnalyzeTemplateImage(
   ctx.fillRect(0, 0, workW, workH);
   ctx.drawImage(img, 0, 0, workW, workH);
   const imgData = ctx.getImageData(0, 0, workW, workH).data;
-  const { adaptive, dilated, lightOnDark } = buildAdaptiveCursiveCanvases(
-    off,
-    imgData,
-    workW,
-    workH
-  );
-
-  const { createWorker, PSM } = await import('tesseract.js');
-  let passIndex = 0;
-  const passLabels = [
-    'Reading printed & serif text...',
-    'Scanning gradients & arches...',
-    'Detecting cursive & calligraphy fonts...',
-    'Scanning light/gold text on dark areas...',
-  ];
-  const worker = await createWorker('eng', 1, {
-    logger: (msg) => {
-      if (msg.status === 'recognizing text') {
-        const base = 12 + passIndex * 20;
-        onProgress?.(
-          passLabels[passIndex] ?? 'Analyzing text...',
-          Math.min(96, Math.round(base + msg.progress * 19))
-        );
-      }
-    },
-  });
-
-  const collected: Array<{
-    text: string;
-    confidence: number;
-    bbox: { x0: number; y0: number; x1: number; y1: number };
-    fromContrastPass: boolean;
-  }> = [];
-
-  try {
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
-    const collect = (
-      blocks: Array<{
-        paragraphs?: Array<{
-          lines?: Array<{
-            text?: string;
-            confidence?: number;
-            bbox: { x0: number; y0: number; x1: number; y1: number };
-          }>;
-        }>;
-      }> | null,
-      fromContrastPass: boolean
-    ) => {
-      for (const block of blocks ?? []) {
-        for (const p of block.paragraphs ?? []) {
-          for (const line of p.lines ?? []) {
-            const raw = (line.text ?? '').replace(/\s+/g, ' ').trim();
-            if (!raw) continue;
-            const alnum = (raw.match(/[A-Za-z0-9]/g) ?? []).length;
-            if (alnum < 2 && !/^[0-9&]$/.test(raw)) continue;
-            const conf = line.confidence ?? 0;
-            // Lower threshold on cursive/dilated/inverted passes so ornate scripts aren't dropped
-            if (conf < (fromContrastPass ? 12 : 30)) continue;
-            const { x0, y0, x1, y1 } = line.bbox;
-            if (x1 - x0 < 12 || y1 - y0 < 8 || y1 - y0 > workH * 0.4) continue;
-            collected.push({ text: raw, confidence: conf, bbox: line.bbox, fromContrastPass });
-          }
-        }
-      }
-    };
-
-    // Pass 1: Original image (sharpest for standard serif/sans)
-    passIndex = 0;
-    const r1 = await worker.recognize(off, {}, { blocks: true });
-    collect(r1.data.blocks, false);
-
-    // Pass 2: Local adaptive dark-on-light (handles watercolor, cream gradients, colored ink)
-    passIndex = 1;
-    const r2 = await worker.recognize(adaptive, {}, { blocks: true });
-    collect(r2.data.blocks, true);
-
-    // Pass 3: Hairline-dilated cursive pass (closes broken thin strokes in Pinyon Script / Great Vibes)
-    passIndex = 2;
-    const r3 = await worker.recognize(dilated, {}, { blocks: true });
-    collect(r3.data.blocks, true);
-
-    // Pass 4: Light-on-dark inverted pass (white/gold script inside burgundy/navy/sage arches)
-    passIndex = 3;
-    const r4 = await worker.recognize(lightOnDark, {}, { blocks: true });
-    collect(r4.data.blocks, true);
-  } finally {
-    await worker.terminate();
-  }
-
-  collected.sort((a, b) => b.confidence - a.confidence);
-  const merged: typeof collected = [];
-  for (const cand of collected) {
-    if (!merged.some((m) => boxesOverlap(m.bbox, cand.bbox, 0.32))) {
-      merged.push(cand);
-    }
-  }
+  const mask = buildTextMaskFromImage(imgData, workW, workH);
+  onProgress?.('Segmenting text lines with pure code...', 45);
+  const bands = segmentLineBandsFromMask(mask, workW, workH, false);
 
   const sx = natW / workW;
   const sy = natH / workH;
@@ -667,10 +579,19 @@ export async function autoAnalyzeTemplateImage(
   let biggestHeading = { text: '', height: 0 };
   let idx = 0;
 
-  merged.sort((a, b) => a.bbox.y0 - b.bbox.y0);
+  const fallbackFonts = [
+    { family: 'Cormorant Garamond', weight: '400', style: 'normal' },
+    { family: 'Manrope', weight: '400', style: 'normal' },
+    { family: 'Cinzel', weight: '400', style: 'normal' },
+  ];
 
-  for (const item of merged) {
-    const { x0, y0, x1, y1 } = item.bbox;
+  for (let i = 0; i < bands.length; i++) {
+    const band = bands[i]!;
+    onProgress?.(
+      `Analyzing line ${i + 1} of ${bands.length} (pure code)...`,
+      45 + Math.round(((i + 1) / Math.max(1, bands.length)) * 45)
+    );
+    const { x0, y0, x1, y1 } = band;
     const bw = x1 - x0;
     const bh = y1 - y0;
     const { bg, fg, inkRatio, bgVariance } = sampleRegionColors(
@@ -682,22 +603,21 @@ export async function autoAnalyzeTemplateImage(
       x1,
       y1
     );
+    if (bgVariance > 48 || inkRatio < 0.02 || inkRatio > 0.68) continue;
 
-      // Reject garbled low-confidence OCR (like "(mae 16 ond" or "Nr bree") and textured/floral backgrounds
-      // so we NEVER slap ugly patches or wrong words over clean calligraphy or illustrations
-      const lettersOnly = item.text.replace(/[^A-Za-z]/g, '');
-      const hasWeirdChars = /[(){}[\]|\\<>~`]/.test(item.text);
-      const isReliable =
-        item.confidence >= 58 &&
-        !hasWeirdChars &&
-        (lettersOnly.length >= 2 || /\d{2,}/.test(item.text));
-      if (!isReliable || bgVariance > 16 || inkRatio < 0.03 || inkRatio > 0.65) {
-        continue;
-      }
-
-    linesText.push(item.text);
-    if (bh > biggestHeading.height && item.text.length >= 3 && item.text.length <= 42) {
-      biggestHeading = { text: item.text, height: bh };
+    const isHeading = bh * sy >= natH * 0.032;
+    const fallbackLabel = isHeading ? `Heading ${idx + 1}` : `Text line ${idx + 1}`;
+    const ocr = recognizeLineByGlyphMatching(
+      mask,
+      workW,
+      band,
+      fallbackFonts,
+      fallbackLabel
+    );
+    const text = ocr.text;
+    linesText.push(text);
+    if (bh > biggestHeading.height && text.length >= 3 && text.length <= 42) {
+      biggestHeading = { text, height: bh };
     }
 
     const padX = Math.max(5, bh * 0.2);
@@ -715,17 +635,10 @@ export async function autoAnalyzeTemplateImage(
           ? 'left'
           : 'right';
 
-    const isAllCaps =
-      item.text.length >= 3 &&
-      item.text === item.text.toUpperCase() &&
-      /[A-Z]/.test(item.text);
-    const looksLikeThinScript =
-      !isAllCaps && inkRatio < 0.19 && bh * sy >= natH * 0.028 && item.confidence < 75;
-    const looksLikeScript =
-      !isAllCaps && inkRatio < 0.28 && bh * sy >= natH * 0.028 && item.confidence < 72;
+    const looksLikeScript = ocr.isConnectedScript;
     const fontSize = Math.max(
       12,
-      Math.min(200, Math.round(bh * sy * (looksLikeScript ? 1.04 : 0.88)))
+      Math.min(200, Math.round(bh * sy * (looksLikeScript ? 1.0 : 0.85)))
     );
 
     const idNum = idx++;
@@ -744,24 +657,20 @@ export async function autoAnalyzeTemplateImage(
     objects.push({
       id: `ocr-text-${idNum}`,
       type: 'textbox',
-      text: item.text,
+      text,
       left: maskLeft,
       top: Math.round(y0 * sy),
       width: Math.max(60, maskWidth),
       height: Math.round(bh * sy),
       angle: 0,
       visible: true,
-      fontFamily: looksLikeThinScript
+      fontFamily: looksLikeScript
         ? 'Pinyon Script'
-        : looksLikeScript
-          ? 'Great Vibes'
-          : fontSize >= natH * 0.04
-            ? 'Cormorant Garamond'
-            : isAllCaps
-              ? 'Cinzel'
-              : 'Manrope',
+        : fontSize >= natH * 0.04
+          ? 'Cormorant Garamond'
+          : 'Manrope',
       fontSize,
-      fontWeight: looksLikeScript ? '400' : inkRatio > 0.36 ? '700' : inkRatio > 0.2 ? '600' : '400',
+      fontWeight: looksLikeScript ? '400' : inkRatio > 0.36 ? '700' : '400',
       textAlign,
       fill: fg,
       permissions: {
@@ -1301,315 +1210,150 @@ export async function analyzeTemplateForWizard(
         }
 
         if (bands.length > 0) {
-          const { createWorker, PSM } = await import('tesseract.js');
-          const worker = await createWorker('eng', 1);
+          onProgress?.('Matching Admin fonts & segmenting text (pure code)...', 45);
           const sx = natW / workW;
           const sy = natH / workH;
           const diffLayers: WizardTextLayer[] = [];
           const diffTexts: string[] = [];
           let biggest = { text: '', height: 0 };
 
-          try {
-            await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
+          const maxBandH = Math.max(...bands.map((b) => b.y1 - b.y0 + 1));
 
-            for (let i = 0; i < bands.length; i++) {
-              const band = bands[i]!;
-              const pct = 25 + Math.round(((i + 1) / bands.length) * 65);
-              onProgress?.(`Reading line ${i + 1} of ${bands.length} (exact diff mask)...`, pct);
+          for (let i = 0; i < bands.length; i++) {
+            const band = bands[i]!;
+            const pct = 45 + Math.round(((i + 1) / bands.length) * 48);
+            onProgress?.(`Analyzing line ${i + 1} of ${bands.length} (pure code)...`, pct);
 
-              const cropPad = 24;
-              const rawW = band.x1 - band.x0 + 1;
-              const rawH = band.y1 - band.y0 + 1;
+            const bw = band.x1 - band.x0 + 1;
+            const bh = band.y1 - band.y0 + 1;
 
-              // Builds an anti-aliased soft grayscale OR dilated binary crop,
-              // optionally upscaled AND horizontally de-slanted (straightens cursive scripts upright!).
-              const makeEnhancedCrop = (opts: {
-                scale: number;
-                dilate: boolean;
-                softGray: boolean;
-                shearX: number;
-              }): HTMLCanvasElement => {
-                const baseW = rawW + cropPad * 2;
-                const baseH = rawH + cropPad * 2;
-                const base = document.createElement('canvas');
-                base.width = baseW;
-                base.height = baseH;
-                const bctx = base.getContext('2d');
-                if (!bctx) return base;
-                const imgOut = bctx.createImageData(baseW, baseH);
-                const out = imgOut.data;
-                out.fill(255);
-
-                for (let y = band.y0; y <= band.y1; y++) {
-                  const row = y * workW;
-                  for (let x = band.x0; x <= band.x1; x++) {
-                    const idx = row + x;
-                    let hit = Boolean(cleanMask[idx]);
-                    if (!hit && opts.dilate) {
-                      hit = Boolean(
-                        (x > 0 && cleanMask[idx - 1]) ||
-                          (x < workW - 1 && cleanMask[idx + 1]) ||
-                          (y > 0 && cleanMask[idx - workW]) ||
-                          (y < workH - 1 && cleanMask[idx + workW])
-                      );
-                    }
-                    if (!hit) continue;
-
-                    const tx = x - band.x0 + cropPad;
-                    const ty = y - band.y0 + cropPad;
-                    const pOut = (ty * baseW + tx) * 4;
-
-                    if (opts.softGray) {
-                      const pIn = idx * 4;
-                      const d = Math.hypot(
-                        (imgData[pIn] ?? 255) - (bgData[pIn] ?? 255),
-                        (imgData[pIn + 1] ?? 255) - (bgData[pIn + 1] ?? 255),
-                        (imgData[pIn + 2] ?? 255) - (bgData[pIn + 2] ?? 255)
-                      );
-                      const darkness = Math.max(0, Math.min(255, Math.round(255 - d * 2.1)));
-                      out[pOut] = darkness;
-                      out[pOut + 1] = darkness;
-                      out[pOut + 2] = darkness;
-                      out[pOut + 3] = 255;
-                    } else {
-                      out[pOut] = 8;
-                      out[pOut + 1] = 8;
-                      out[pOut + 2] = 8;
-                      out[pOut + 3] = 255;
-                    }
-                  }
-                }
-                bctx.putImageData(imgOut, 0, 0);
-
-                const extraX = Math.ceil(Math.abs(opts.shearX) * baseH);
-                const outCanvas = document.createElement('canvas');
-                outCanvas.width = Math.max(1, Math.round((baseW + extraX) * opts.scale));
-                outCanvas.height = Math.max(1, Math.round(baseH * opts.scale));
-                const octx = outCanvas.getContext('2d');
-                if (!octx) return base;
-                octx.fillStyle = '#ffffff';
-                octx.fillRect(0, 0, outCanvas.width, outCanvas.height);
-                octx.imageSmoothingEnabled = true;
-                octx.imageSmoothingQuality = 'high';
-                const shiftX = opts.shearX < 0 ? extraX * opts.scale : 0;
-                octx.setTransform(opts.scale, 0, opts.shearX * opts.scale, opts.scale, shiftX, 0);
-                octx.drawImage(base, 0, 0);
-                return outCanvas;
-              };
-
-              const scoreRead = (raw: string, c: number) => {
-                const cleaned = raw.replace(/\s+/g, ' ').trim();
-                const alnum = (cleaned.match(/[A-Za-z0-9]/g) ?? []).length;
-                if (alnum < 2) return -1;
-                const weirdPenalty = /[{}[\]\\<>~`]/.test(cleaned) ? 25 : 0;
-                return c + Math.min(20, alnum * 1.5) - weirdPenalty;
-              };
-
-              let bestText = '';
-              let bestConf = 0;
-              let bestRank = -1;
-
-              const tryRecognize = async (
-                canvas: HTMLCanvasElement,
-                psmMode: typeof PSM.SINGLE_LINE | typeof PSM.AUTO
-              ) => {
-                await worker.setParameters({ tessedit_pageseg_mode: psmMode });
-                const res = await worker.recognize(canvas);
-                const t = (res.data.text ?? '').replace(/\s+/g, ' ').trim();
-                const c = res.data.confidence ?? 0;
-                const rank = scoreRead(t, c);
-                if (rank > bestRank) {
-                  bestRank = rank;
-                  bestText = t;
-                  bestConf = c;
-                }
-              };
-
-              // Attempt 1: 2x upscaled anti-aliased soft grayscale (preserves apostrophes & spaces!)
-              await tryRecognize(
-                makeEnhancedCrop({ scale: 2, dilate: false, softGray: true, shearX: 0 }),
-                PSM.SINGLE_LINE
-              );
-
-              // Attempt 2: 2x binary dilated (joins thin calligraphy hairlines)
-              if (bestConf < 78 || bestText.length < 3) {
-                await tryRecognize(
-                  makeEnhancedCrop({ scale: 2, dilate: true, softGray: false, shearX: 0 }),
-                  PSM.SINGLE_LINE
-                );
+            // Sample exact median foreground text color from clean diff mask pixels
+            const rs: number[] = [];
+            const gs: number[] = [];
+            const bs: number[] = [];
+            for (let y = band.y0; y <= band.y1; y++) {
+              const row = y * workW;
+              for (let x = band.x0; x <= band.x1; x++) {
+                if (!cleanMask[row + x]) continue;
+                const p = (row + x) * 4;
+                rs.push(imgData[p] ?? 0);
+                gs.push(imgData[p + 1] ?? 0);
+                bs.push(imgData[p + 2] ?? 0);
               }
-
-              // Attempt 3: De-slanted (-20 deg) upright transform — reads Pinyon Script / Great Vibes!
-              if (bestConf < 72 || bestText.length < 3) {
-                await tryRecognize(
-                  makeEnhancedCrop({ scale: 2, dilate: true, softGray: true, shearX: -0.34 }),
-                  PSM.SINGLE_LINE
-                );
-              }
-
-              // Attempt 4: Stronger de-slant (-26 deg) + PSM.AUTO for ultra-slanted cursive titles
-              if (bestConf < 65 || bestText.length < 3) {
-                await tryRecognize(
-                  makeEnhancedCrop({ scale: 2.2, dilate: true, softGray: false, shearX: -0.45 }),
-                  PSM.AUTO
-                );
-              }
-
-              // Attempt 5: Unmasked upscaled Reference crop fallback
-              if (bestConf < 55 || bestText.length < 3) {
-                const refCrop = document.createElement('canvas');
-                refCrop.width = (rawW + 32) * 2;
-                refCrop.height = (rawH + 24) * 2;
-                const rctx = refCrop.getContext('2d');
-                if (rctx) {
-                  rctx.fillStyle = '#ffffff';
-                  rctx.fillRect(0, 0, refCrop.width, refCrop.height);
-                  rctx.drawImage(
-                    off,
-                    Math.max(0, band.x0 - 16),
-                    Math.max(0, band.y0 - 12),
-                    rawW + 32,
-                    rawH + 24,
-                    0,
-                    0,
-                    refCrop.width,
-                    refCrop.height
-                  );
-                  await tryRecognize(refCrop, PSM.SINGLE_LINE);
-                }
-              }
-
-              let text = bestText.replace(/^[\s\-–—_.,:;]+|[\s\-–—_,:;]+$/g, '').trim();
-              const conf = bestConf;
-              if (!text) text = 'Edit text';
-
-              // Extract pure clean binary mask for this band (ZERO floral interference!)
-              const bandMask = new Uint8Array(rawW * rawH);
-              for (let y = 0; y < rawH; y++) {
-                const srcRow = (band.y0 + y) * workW;
-                const dstRow = y * rawW;
-                for (let x = 0; x < rawW; x++) {
-                  bandMask[dstRow + x] = cleanMask[srcRow + band.x0 + x] ?? 0;
-                }
-              }
-
-              // Sample exact foreground ink color from Reference pixels inside cleanMask
-              const colorSamples: Array<{ r: number; g: number; b: number; d: number }> = [];
-              for (let y = band.y0; y <= band.y1; y++) {
-                const row = y * workW;
-                for (let x = band.x0; x <= band.x1; x++) {
-                  if (!cleanMask[row + x]) continue;
-                  const p = (row + x) * 4;
-                  const r = imgData[p] ?? 40;
-                  const g = imgData[p + 1] ?? 40;
-                  const b = imgData[p + 2] ?? 40;
-                  const d = Math.hypot(
-                    r - (bgData[p] ?? 255),
-                    g - (bgData[p + 1] ?? 255),
-                    b - (bgData[p + 2] ?? 255)
-                  );
-                  colorSamples.push({ r, g, b, d });
-                }
-              }
-              colorSamples.sort((a, b) => b.d - a.d);
-              const core = colorSamples.slice(0, Math.max(1, Math.ceil(colorSamples.length * 0.35)));
-              const fg = rgbToHex(
-                core.reduce((s, c) => s + c.r, 0) / core.length,
-                core.reduce((s, c) => s + c.g, 0) / core.length,
-                core.reduce((s, c) => s + c.b, 0) / core.length
-              );
-
-              const bw = rawW;
-              const bh = rawH;
-              const isHeadingSize = bh * sy >= natH * 0.032;
-
-              // Match font against pure clean diff mask (zero floral distortion!)
-              const match = matchFontFromCleanMask(
-                bandMask,
-                rawW,
-                rawH,
-                text,
-                adminFonts,
-                isHeadingSize
-              );
-
-              const bestFont = match.best?.font;
-              const isScript = match.styleKind === 'calligraphy' || match.styleKind === 'cursive';
-              const fontFamily =
-                bestFont?.family ??
-                (match.styleKind === 'calligraphy'
-                  ? 'Pinyon Script'
-                  : match.styleKind === 'cursive'
-                    ? 'Great Vibes'
-                    : match.styleKind === 'serif'
-                      ? 'Cormorant Garamond'
-                      : match.styleKind === 'display'
-                        ? 'Abril Fatface'
-                        : 'Manrope');
-
-              const fontWeight = isScript ? '400' : bestFont?.weight ?? '400';
-              const fontStyle: 'normal' | 'italic' =
-                bestFont?.style === 'italic' ? 'italic' : 'normal';
-
-              const natLeft = Math.max(0, Math.round(band.x0 * sx));
-              const natTop = Math.max(0, Math.round(band.y0 * sy));
-              const natWidth = Math.min(natW - natLeft, Math.max(60, Math.round(bw * sx)));
-              const natHeight = Math.max(16, Math.round(bh * sy));
-
-              const centerX = (band.x0 + band.x1) / 2;
-              const textAlign: 'left' | 'center' | 'right' =
-                Math.abs(centerX - workW / 2) < workW * 0.16
-                  ? 'center'
-                  : centerX < workW * 0.45
-                    ? 'left'
-                    : 'right';
-
-              // Pure-code Canvas measureText fit: exact visual width & height match to Reference!
-              const fontSize = fitFontSizeToBox(
-                text,
-                fontFamily,
-                fontWeight,
-                fontStyle,
-                natWidth,
-                natHeight,
-                isScript
-              );
-
-              diffTexts.push(text);
-              if (bh > biggest.height && text.length >= 3 && text.length <= 42) {
-                biggest = { text, height: bh };
-              }
-
-              diffLayers.push({
-                id: `text-layer-${i + 1}`,
-                text,
-                left: natLeft,
-                top: natTop,
-                width: natWidth,
-                height: natHeight,
-                origBox: {
-                  x0: Math.round(band.x0 * sx),
-                  y0: Math.round(band.y0 * sy),
-                  x1: Math.round(band.x1 * sx),
-                  y1: Math.round(band.y1 * sy),
-                },
-                eraseBg: false,
-                fontFamily,
-                fontSize,
-                fontWeight,
-                fontStyle,
-                textAlign,
-                fill: fg,
-                confidence: Math.round(conf),
-                styleKind: match.styleKind,
-                matchedFonts: match.topMatches,
-              });
             }
-          } finally {
-            await worker.terminate();
+            const fg =
+              rs.length > 0
+                ? rgbToHex(median(rs), median(gs), median(bs))
+                : sampleRegionColors(imgData, workW, workH, band.x0, band.y0, band.x1, band.y1).fg;
+
+            const isHeadingSize = bh * sy >= natH * 0.032 || bh >= maxBandH * 0.85;
+            const bandMask = new Uint8Array(bw * bh);
+            for (let my = 0; my < bh; my++) {
+              const srcRow = (band.y0 + my) * workW + band.x0;
+              const dstRow = my * bw;
+              for (let mx = 0; mx < bw; mx++) {
+                bandMask[dstRow + mx] = cleanMask[srcRow + mx] ?? 0;
+              }
+            }
+            const estChars = Math.max(4, Math.round(bw / Math.max(10, bh * 0.58)));
+            // Mixed-case placeholder hint so all-caps guard does NOT suppress calligraphy/cursive detection!
+            const hintText = 'W' + 'e'.repeat(Math.max(3, estChars - 1));
+            const match = matchFontFromCleanMask(
+              bandMask,
+              bw,
+              bh,
+              hintText,
+              adminFonts,
+              isHeadingSize
+            );
+            const bestFont = match.best?.font;
+            const isScript =
+              match.styleKind === 'calligraphy' || match.styleKind === 'cursive';
+            const fontFamily =
+              bestFont?.family ??
+              (match.styleKind === 'calligraphy'
+                ? 'Pinyon Script'
+                : match.styleKind === 'cursive'
+                  ? 'Great Vibes'
+                  : match.styleKind === 'serif'
+                    ? 'Cormorant Garamond'
+                    : match.styleKind === 'display'
+                      ? 'Abril Fatface'
+                      : 'Manrope');
+
+            const fontWeight = isScript ? '400' : bestFont?.weight ?? '400';
+            const fontStyle: 'normal' | 'italic' =
+              bestFont?.style === 'italic' ? 'italic' : 'normal';
+
+            const fallbackLabel = isScript
+              ? `Heading ${i + 1}`
+              : isHeadingSize
+                ? `Title ${i + 1}`
+                : `Text line ${i + 1}`;
+            const recognized = recognizeLineByGlyphMatching(
+              cleanMask,
+              workW,
+              band,
+              match.topMatches.map((m) => m.font),
+              fallbackLabel
+            );
+            const text = recognized.text;
+
+            const natLeft = Math.max(0, Math.round(band.x0 * sx));
+            const natTop = Math.max(0, Math.round(band.y0 * sy));
+            const natWidth = Math.min(natW - natLeft, Math.max(60, Math.round(bw * sx)));
+            const natHeight = Math.max(16, Math.round(bh * sy));
+
+            const centerX = (band.x0 + band.x1) / 2;
+            const textAlign: 'left' | 'center' | 'right' =
+              Math.abs(centerX - workW / 2) < workW * 0.16
+                ? 'center'
+                : centerX < workW * 0.45
+                  ? 'left'
+                  : 'right';
+
+            const fontSize = fitFontSizeToBox(
+              text,
+              fontFamily,
+              fontWeight,
+              fontStyle,
+              natWidth,
+              natHeight,
+              isScript
+            );
+
+            if (!recognized.isPlaceholder) diffTexts.push(text);
+            if (!recognized.isPlaceholder && bh > biggest.height && text.length >= 3 && text.length <= 42) {
+              biggest = { text, height: bh };
+            }
+
+            diffLayers.push({
+              id: `text-layer-${i + 1}`,
+              text,
+              left: natLeft,
+              top: natTop,
+              width: natWidth,
+              height: natHeight,
+              origBox: {
+                x0: Math.round(band.x0 * sx),
+                y0: Math.round(band.y0 * sy),
+                x1: Math.round(band.x1 * sx),
+                y1: Math.round(band.y1 * sy),
+              },
+              eraseBg: false,
+              fontFamily,
+              fontSize,
+              fontWeight,
+              fontStyle,
+              textAlign,
+              fill: fg,
+              confidence: recognized.confidence,
+              styleKind: match.styleKind,
+              matchedFonts: match.topMatches,
+            });
           }
 
-          onProgress?.('Matching Admin fonts & categories...', 100);
+          onProgress?.('Done!', 100);
           const joined = diffTexts.join(' ');
           const cls = classifyTemplateContent(joined, filename);
           const suggestedTitle =
@@ -1636,245 +1380,58 @@ export async function analyzeTemplateForWizard(
     }
   }
 
-  const { adaptive, dilated, lightOnDark } = buildAdaptiveCursiveCanvases(
-    off,
-    imgData,
-    workW,
-    workH
-  );
+  onProgress?.('Building pure-code ink mask...', 30);
+  const textMask = buildTextMaskFromImage(imgData, workW, workH);
+  const detectedBands = segmentLineBandsFromMask(textMask, workW, workH, false);
 
-  const { createWorker, PSM } = await import('tesseract.js');
-  let passIndex = 0;
-  const passLabels = [
-    'Reading full invitation lines...',
-    'Scanning layout & dates...',
-    'Scanning over soft floral backgrounds...',
-    'Scanning cursive & calligraphy scripts...',
-    'Scanning light text on dark panels...',
-  ];
-  const worker = await createWorker('eng', 1, {
-    logger: (msg) => {
-      if (msg.status === 'recognizing text') {
-        const base = 12 + passIndex * 15;
-        onProgress?.(
-          passLabels[passIndex] ?? 'Detecting text...',
-          Math.min(88, Math.round(base + msg.progress * 14))
-        );
-      }
-    },
-  });
-
-  const collected: Array<{
-    text: string;
-    confidence: number;
-    bbox: { x0: number; y0: number; x1: number; y1: number };
-    fromContrastPass: boolean;
-  }> = [];
-
-  try {
-    const collect = (
-      blocks: Array<{
-        paragraphs?: Array<{
-          lines?: Array<{
-            text?: string;
-            confidence?: number;
-            bbox: { x0: number; y0: number; x1: number; y1: number };
-          }>;
-        }>;
-      }> | null,
-      fromContrastPass: boolean
-    ) => {
-      for (const block of blocks ?? []) {
-        for (const p of block.paragraphs ?? []) {
-          for (const line of p.lines ?? []) {
-            const raw = (line.text ?? '')
-              .replace(/\s+/g, ' ')
-              .replace(/^[\s\-–—_.,:;|]+|[\s\-–—_,:;]+$/g, '')
-              .trim();
-            if (!raw) continue;
-            const alnum = (raw.match(/[A-Za-z0-9]/g) ?? []).length;
-            if (alnum < 2 && !/^[0-9&]$/.test(raw)) continue;
-            const conf = line.confidence ?? 0;
-            if (conf < (fromContrastPass ? 20 : 32)) continue;
-            const { x0, y0, x1, y1 } = line.bbox;
-            if (x1 - x0 < 14 || y1 - y0 < 8 || y1 - y0 > workH * 0.35) continue;
-            collected.push({ text: raw, confidence: conf, bbox: line.bbox, fromContrastPass });
-          }
-        }
-      }
-    };
-
-    // Pass 0: PSM.AUTO reads complete full lines (e.g. "YOU'RE INVITED TO", "JUNE 19 | 7:00 PM")
-    passIndex = 0;
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
-    collect((await worker.recognize(off, {}, { blocks: true })).data.blocks, false);
-
-    // Pass 1: PSM.SPARSE_TEXT picks up isolated headings / timestamps missed by block layout
-    passIndex = 1;
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
-    collect((await worker.recognize(off, {}, { blocks: true })).data.blocks, false);
-
-    // Pass 2: PSM.AUTO on local adaptive dark-on-light (reads dark ink over pastel florals!)
-    passIndex = 2;
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
-    collect((await worker.recognize(adaptive, {}, { blocks: true })).data.blocks, true);
-
-    // Pass 3: Hairline-dilated cursive pass (closes broken thin strokes in Pinyon Script / Great Vibes)
-    passIndex = 3;
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
-    collect((await worker.recognize(dilated, {}, { blocks: true })).data.blocks, true);
-
-    // Pass 4: Light-on-dark inverted pass (white/gold text on dark arches/panels)
-    passIndex = 4;
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
-    collect((await worker.recognize(lightOnDark, {}, { blocks: true })).data.blocks, true);
-
-    // Pass 5 (Gap Scanner): Specifically catches huge decorative cursive headings (like "Dinner Party")
-    // sitting in open vertical gaps between already-detected printed lines!
-    const prelimY = collected
-      .filter((c) => c.confidence >= 45 && c.bbox.x1 - c.bbox.x0 >= workW * 0.1)
-      .map((c) => ({ y0: c.bbox.y0, y1: c.bbox.y1 }))
-      .sort((a, b) => a.y0 - b.y0);
-    if (prelimY.length >= 2) {
-      await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
-      for (let g = 0; g < prelimY.length - 1; g++) {
-        const gy0 = prelimY[g]!.y1 + 4;
-        const gy1 = prelimY[g + 1]!.y0 - 4;
-        const gh = gy1 - gy0;
-        if (gh < Math.round(workH * 0.035) || gh > Math.round(workH * 0.24)) continue;
-
-        const crop = document.createElement('canvas');
-        crop.width = workW;
-        crop.height = gh;
-        const cctx = crop.getContext('2d');
-        if (!cctx) continue;
-        cctx.drawImage(dilated, 0, gy0, workW, gh, 0, 0, workW, gh);
-        const rGap = await worker.recognize(crop);
-        const gapText = (rGap.data.text ?? '').replace(/\s+/g, ' ').trim();
-        const gapLetters = gapText.replace(/[^A-Za-z]/g, '');
-        if (gapLetters.length >= 3 && (rGap.data.confidence ?? 0) >= 28) {
-          // Estimate tight horizontal span of dark ink in this gap band
-          const gData = cctx.getImageData(0, 0, workW, gh).data;
-          let gx0 = workW;
-          let gx1 = 0;
-          for (let y = 0; y < gh; y++) {
-            for (let x = Math.round(workW * 0.08); x < Math.round(workW * 0.92); x++) {
-              const p = (y * workW + x) * 4;
-              if ((gData[p] ?? 255) < 120) {
-                if (x < gx0) gx0 = x;
-                if (x > gx1) gx1 = x;
-              }
-            }
-          }
-          if (gx1 - gx0 >= workW * 0.14) {
-            collected.push({
-              text: gapText,
-              confidence: Math.max(48, rGap.data.confidence ?? 48),
-              bbox: { x0: gx0, y0: gy0, x1: gx1, y1: gy1 },
-              fromContrastPass: true,
-            });
-          }
-        }
-      }
-    }
-  } finally {
-    await worker.terminate();
-  }
-
-  onProgress?.('Matching similar fonts from Admin library...', 90);
-
-  // Prefer COMPLETE horizontal lines over tiny clipped fragments like "YO" when overlapping!
-  const rankCandidate = (c: (typeof collected)[number]) => {
-    const alnumLen = (c.text.match(/[A-Za-z0-9]/g) ?? []).length;
-    const widthBonus = Math.min(35, ((c.bbox.x1 - c.bbox.x0) / workW) * 65);
-    const lenBonus = Math.min(45, alnumLen * 3);
-    return c.confidence * 0.55 + lenBonus + widthBonus;
-  };
-  collected.sort((a, b) => rankCandidate(b) - rankCandidate(a));
-
-  const merged: typeof collected = [];
-  for (const cand of collected) {
-    if (!merged.some((m) => boxesOverlap(m.bbox, cand.bbox, 0.25))) {
-      merged.push(cand);
-    }
-  }
-
-  // Merge split horizontal fragments sharing the same baseline (e.g. "JUNE 19" + "| 7:00 PM")
-  merged.sort((a, b) => a.bbox.y0 - b.bbox.y0 || a.bbox.x0 - b.bbox.x0);
-  const lineMerged: typeof collected = [];
-  for (const seg of merged) {
-    const segCy = (seg.bbox.y0 + seg.bbox.y1) / 2;
-    const segH = seg.bbox.y1 - seg.bbox.y0;
-    const target = lineMerged.find((prev) => {
-      const prevCy = (prev.bbox.y0 + prev.bbox.y1) / 2;
-      const prevH = prev.bbox.y1 - prev.bbox.y0;
-      const minH = Math.min(prevH, segH);
-      const maxH = Math.max(prevH, segH);
-      const sameRow = Math.abs(prevCy - segCy) <= minH * 0.45 && maxH / Math.max(1, minH) <= 1.85;
-      const gap = seg.bbox.x0 - prev.bbox.x1;
-      return sameRow && gap >= -minH * 0.5 && gap <= maxH * 3.2;
-    });
-    if (target) {
-      target.text = `${target.text} ${seg.text}`.replace(/\s+/g, ' ').trim();
-      target.bbox = {
-        x0: Math.min(target.bbox.x0, seg.bbox.x0),
-        y0: Math.min(target.bbox.y0, seg.bbox.y0),
-        x1: Math.max(target.bbox.x1, seg.bbox.x1),
-        y1: Math.max(target.bbox.y1, seg.bbox.y1),
-      };
-      target.confidence = Math.max(target.confidence, seg.confidence);
-    } else {
-      lineMerged.push({ ...seg, bbox: { ...seg.bbox } });
-    }
-  }
-  lineMerged.sort((a, b) => a.bbox.y0 - b.bbox.y0);
-
+  onProgress?.('Matching similar fonts from Admin library...', 65);
   const sx = natW / workW;
   const sy = natH / workH;
   const layers: WizardTextLayer[] = [];
   const linesText: string[] = [];
   let biggestHeading = { text: '', height: 0 };
+  const maxBandH = detectedBands.length
+    ? Math.max(...detectedBands.map((b) => b.y1 - b.y0 + 1))
+    : 40;
 
-  lineMerged.forEach((item, i) => {
-    const { x0, y0, x1, y1 } = item.bbox;
-    const bw = x1 - x0;
-    const bh = y1 - y0;
-    const { fg, inkRatio, bgVariance } = sampleRegionColors(imgData, workW, workH, x0, y0, x1, y1);
-
-    // Filter out flower/leaf noise (like "- HK" 52% conf) while ALLOWING pipe "|" in dates ("JUNE 19 | 7:00 PM")
-    const lettersOnly = item.text.replace(/[^A-Za-z]/g, '');
-    const digitsOnly = item.text.replace(/[^0-9]/g, '');
-    const hasWeirdChars = /[(){}[\]\\<>~`]/.test(item.text);
-    const isShortLowConfNoise =
-      (lettersOnly.length + digitsOnly.length <= 3 && item.confidence < 72) ||
-      (bw < workW * 0.08 && item.confidence < 75 && digitsOnly.length === 0);
-    const keep =
-      item.confidence >= 40 &&
-      !hasWeirdChars &&
-      !isShortLowConfNoise &&
-      (lettersOnly.length >= 2 || digitsOnly.length >= 2) &&
-      bgVariance <= 58 &&
-      inkRatio >= 0.015 &&
-      inkRatio <= 0.72;
-    if (!keep) return;
-
-    linesText.push(item.text);
-    if (bh > biggestHeading.height && item.text.length >= 3 && item.text.length <= 42) {
-      biggestHeading = { text: item.text, height: bh };
-    }
-
-    const isHeadingSize = bh * sy >= natH * 0.032;
-    const match = matchFontFromAdminLibrary(
+  detectedBands.forEach((band, i) => {
+    const { x0, y0, x1, y1 } = band;
+    const bw = x1 - x0 + 1;
+    const bh = y1 - y0 + 1;
+    const { fg, inkRatio, bgVariance } = sampleRegionColors(
       imgData,
       workW,
       workH,
-      item.bbox,
-      item.text,
+      x0,
+      y0,
+      x1,
+      y1
+    );
+    if (bgVariance > 62 || inkRatio < 0.015 || inkRatio > 0.72) return;
+
+    const isHeadingSize = bh * sy >= natH * 0.032 || bh >= maxBandH * 0.85;
+    const bandMask = new Uint8Array(bw * bh);
+    for (let my = 0; my < bh; my++) {
+      const srcRow = (band.y0 + my) * workW + band.x0;
+      const dstRow = my * bw;
+      for (let mx = 0; mx < bw; mx++) {
+        bandMask[dstRow + mx] = textMask[srcRow + mx] ?? 0;
+      }
+    }
+    const estChars = Math.max(4, Math.round(bw / Math.max(10, bh * 0.58)));
+    // Mixed-case placeholder hint so all-caps guard does NOT suppress calligraphy/cursive detection!
+    const hintText = 'W' + 'e'.repeat(Math.max(3, estChars - 1));
+    const match = matchFontFromCleanMask(
+      bandMask,
+      bw,
+      bh,
+      hintText,
       adminFonts,
       isHeadingSize
     );
-
     const bestFont = match.best?.font;
+    const isScript =
+      match.styleKind === 'calligraphy' || match.styleKind === 'cursive';
     const fontFamily =
       bestFont?.family ??
       (match.styleKind === 'calligraphy'
@@ -1887,7 +1444,29 @@ export async function analyzeTemplateForWizard(
               ? 'Abril Fatface'
               : 'Manrope');
 
-    // Add generous horizontal padding so replacement Admin fonts don't wrap awkwardly onto 2 lines
+    const fontWeight = isScript ? '400' : bestFont?.weight ?? (inkRatio > 0.36 ? '700' : '400');
+    const fontStyle: 'normal' | 'italic' =
+      bestFont?.style === 'italic' ? 'italic' : 'normal';
+
+    const fallbackLabel = isScript
+      ? `Heading ${layers.length + 1}`
+      : isHeadingSize
+        ? `Title ${layers.length + 1}`
+        : `Text line ${layers.length + 1}`;
+    const recognized = recognizeLineByGlyphMatching(
+      textMask,
+      workW,
+      band,
+      match.topMatches.map((m) => m.font),
+      fallbackLabel
+    );
+    const text = recognized.text;
+
+    if (!recognized.isPlaceholder) linesText.push(text);
+    if (!recognized.isPlaceholder && bh > biggestHeading.height && text.length >= 3 && text.length <= 42) {
+      biggestHeading = { text, height: bh };
+    }
+
     const padX = Math.max(12, bw * 0.09);
     const natLeft = Math.max(0, Math.round((x0 - padX) * sx));
     const natTop = Math.max(0, Math.round(y0 * sy));
@@ -1902,20 +1481,19 @@ export async function analyzeTemplateForWizard(
           ? 'left'
           : 'right';
 
-    const fontSize = Math.max(
-      12,
-      Math.min(
-        220,
-        Math.round(
-          natHeight *
-            (match.styleKind === 'calligraphy' || match.styleKind === 'cursive' ? 0.94 : 0.82)
-        )
-      )
+    const fontSize = fitFontSizeToBox(
+      text,
+      fontFamily,
+      fontWeight,
+      fontStyle,
+      natWidth,
+      natHeight,
+      isScript
     );
 
     layers.push({
       id: `text-layer-${i + 1}`,
-      text: item.text,
+      text,
       left: natLeft,
       top: natTop,
       width: natWidth,
@@ -1926,18 +1504,14 @@ export async function analyzeTemplateForWizard(
         x1: Math.round(x1 * sx),
         y1: Math.round(y1 * sy),
       },
-      // Ink-aware adaptive diffusion safely preserves soft pastel floral backgrounds!
       eraseBg: bgVariance <= 45,
       fontFamily,
       fontSize,
-      fontWeight:
-        match.styleKind === 'calligraphy' || match.styleKind === 'cursive'
-          ? '400'
-          : bestFont?.weight ?? (inkRatio > 0.36 ? '700' : '400'),
-      fontStyle: bestFont?.style === 'italic' ? 'italic' : 'normal',
+      fontWeight,
+      fontStyle,
       textAlign,
       fill: fg,
-      confidence: Math.round(item.confidence),
+      confidence: recognized.confidence,
       styleKind: match.styleKind,
       matchedFonts: match.topMatches,
     });

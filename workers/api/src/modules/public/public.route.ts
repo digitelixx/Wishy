@@ -37,6 +37,7 @@ publicRoute.get('/super-categories', async (c) => {
       id: superCategories.id,
       name: superCategories.name,
       slug: superCategories.slug,
+      section: superCategories.section,
       description: superCategories.description,
       imageUrl: superCategories.imageUrl,
       sortOrder: superCategories.sortOrder,
@@ -95,11 +96,16 @@ publicRoute.get('/categories', async (c) => {
       id: categories.id,
       superCategoryId: categories.superCategoryId,
       superCategoryName: superCategories.name,
+      superCategorySlug: superCategories.slug,
+      section: superCategories.section,
       name: categories.name,
       slug: categories.slug,
       description: categories.description,
       imageUrl: categories.imageUrl,
       sortOrder: categories.sortOrder,
+      isSolemn: categories.isSolemn,
+      seoTitle: categories.seoTitle,
+      seoDescription: categories.seoDescription,
     })
     .from(categories)
     .leftJoin(superCategories, eq(categories.superCategoryId, superCategories.id))

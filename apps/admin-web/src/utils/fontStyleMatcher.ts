@@ -1,4 +1,5 @@
 import { loadRemoteFontPreview } from './parseFontFile';
+import { classifyFontStyle, isBestFont } from './fontCatalogMeta';
 
 export interface AdminFontRecord {
   id: number;
@@ -54,29 +55,77 @@ export function resolveAdminFontUrl(fileUrl: string): string {
 }
 
 function classifyFontFamilyName(family: string): DetectedFontStyleKind {
-  const f = family.toLowerCase();
-  if (
-    /pinyon|great vibes|alex brush|allura|parisienne|italianno|herr von|petit formal|mrs saint|callig/.test(
-      f
-    )
-  ) {
-    return 'calligraphy';
-  }
-  if (/script|dancing|sacramento|tangerine|satisfy|yellowtail|caveat|pacifico|hand|brush/.test(f)) {
-    return 'cursive';
-  }
-  if (/playfair|cormorant|cinzel|baskerville|garamond|lora|merriweather|serif|times|bodoni|caslon/.test(f)) {
-    return 'serif';
-  }
-  if (/fredoka|lobster|abril|bebas|anton|oswald|display|bangers|impact/.test(f)) {
-    return 'display';
-  }
-  return 'sans';
+  return classifyFontStyle(family);
 }
 
 /**
  * Pure-code deterministic feature extraction from a binary ink mask (1 = ink, 0 = background).
  */
+/**
+ * Pure-code shear-projection variance slant estimator (zero AI).
+ * Tests forward/backward shear angles from -8° to +36° and finds the angle
+ * where vertical column ink energy peaks (sharply upright strokes).
+ * Returns tan(angle): ~0 for upright serif/sans, ~0.20-0.34 for cursive, ~0.35-0.70 for calligraphy.
+ */
+function estimateShearSlant(
+  mask: Uint8Array,
+  w: number,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number
+): number {
+  const bw = maxX - minX + 1;
+  const bh = maxY - minY + 1;
+  if (bw < 6 || bh < 6) return 0;
+
+  // Subsample ink coordinates for super fast O(samples) sweeps
+  const step = bw * bh > 18000 ? 2 : 1;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let y = minY; y <= maxY; y += step) {
+    const off = y * w;
+    for (let x = minX; x <= maxX; x += step) {
+      if (mask[off + x]) {
+        xs.push(x - minX);
+        ys.push(y - minY);
+      }
+    }
+  }
+  if (xs.length < 25) return 0;
+
+  const extra = Math.ceil(bh * 0.8);
+  const projLen = bw + extra * 2 + 4;
+  const hist = new Int32Array(projLen);
+
+  let bestTan = 0;
+  let bestScore = -1;
+
+  // Sweep forward slant angles (degrees) — positive means top leans right (classic calligraphy/italic)
+  for (let deg = -8; deg <= 38; deg += 2) {
+    const tanVal = Math.tan((deg * Math.PI) / 180);
+    hist.fill(0);
+    for (let i = 0; i < xs.length; i++) {
+      // Shift bottom points right by y*tan to straighten forward-leaning strokes vertically
+      const sx = Math.round(xs[i]! + ys[i]! * tanVal) + extra;
+      if (sx >= 0 && sx < projLen) {
+        hist[sx] = (hist[sx] ?? 0) + 1;
+      }
+    }
+    let energy = 0;
+    for (let j = 0; j < projLen; j++) {
+      const c = hist[j] ?? 0;
+      energy += c * c;
+    }
+    if (energy > bestScore) {
+      bestScore = energy;
+      bestTan = tanVal;
+    }
+  }
+
+  return Math.max(0, bestTan);
+}
+
 export function extractMaskFeatures(
   mask: Uint8Array,
   w: number,
@@ -164,29 +213,8 @@ export function extractMaskFeatures(
   const strokeThickness = Math.min(0.4, avgHRun / Math.max(1, bh));
   const strokeContrast = Math.min(3.5, Math.max(0.4, avgHRun / Math.max(0.5, avgVRun)));
 
-  // Estimate slant using vertical run tilt (center shift across connected vertical segments)
-  let tiltWeighted = 0;
-  let tiltTotal = 0;
-  for (let y = minY + 1; y < maxY; y++) {
-    const offCurr = y * w;
-    const offNext = (y + 1) * w;
-    for (let x = minX + 1; x < maxX; x++) {
-      if (!mask[offCurr + x]) continue;
-      const downLeft = mask[offNext + x - 1] ?? 0;
-      const downMid = mask[offNext + x] ?? 0;
-      const downRight = mask[offNext + x + 1] ?? 0;
-      if (downLeft && !downRight) {
-        tiltWeighted += 1; // slanted forward (top leans right, bottom leans left)
-        tiltTotal += 1;
-      } else if (downRight && !downLeft) {
-        tiltWeighted -= 1;
-        tiltTotal += 1;
-      } else if (downMid) {
-        tiltTotal += 1;
-      }
-    }
-  }
-  const slantAngle = tiltTotal > 20 ? tiltWeighted / tiltTotal : 0;
+  // Exact shear-projection variance slant angle (handles curved calligraphy loops accurately!)
+  const slantAngle = estimateShearSlant(mask, w, minX, maxX, minY, maxY);
 
   // Baseline/x-height continuity: cursive connects more adjacent columns in middle band
   const bandY0 = Math.round(minY + bh * 0.35);
@@ -364,9 +392,14 @@ function measureRenderedFontFeatures(font: AdminFontRecord): FontFeatureVector {
 }
 
 export async function preloadAdminFonts(fonts: AdminFontRecord[]): Promise<void> {
+  // Preload curated Best fonts (plus first 60 if library is small) so 500+ font libraries open instantaneously
   const published = fonts.filter((f) => f.status === 'published');
+  const toPreload =
+    published.length > 80
+      ? published.filter((f) => isBestFont(f.family)).slice(0, 75)
+      : published;
   await Promise.all(
-    published.map((f) => loadRemoteFontPreview(f.family, resolveAdminFontUrl(f.fileUrl)))
+    toPreload.map((f) => loadRemoteFontPreview(f.family, resolveAdminFontUrl(f.fileUrl)))
   );
 }
 
@@ -378,15 +411,15 @@ function classifyDetectedStyle(
   const letters = text.replace(/[^A-Za-z]/g, '');
   const isAllCaps = letters.length >= 3 && letters === letters.toUpperCase();
 
-  // Flowing thin/slanted scripts (e.g. Pinyon Script, Great Vibes, Alex Brush)
-  if (!isAllCaps && features.slantAngle > 0.11 && (features.inkDensity < 0.24 || features.baselineContinuity > 0.48)) {
-    return features.strokeThickness < 0.09 ? 'calligraphy' : 'cursive';
+  // Strong forward shear angle (>= ~17°, tan >= 0.30) is unmistakably Calligraphy / Cursive script!
+  if (features.slantAngle >= 0.32) {
+    return features.strokeThickness < 0.095 || features.inkDensity < 0.2 ? 'calligraphy' : 'cursive';
   }
-  if (!isAllCaps && features.inkDensity < 0.18 && features.slantAngle > 0.05) {
+  if (!isAllCaps && features.slantAngle >= 0.17) {
+    return features.strokeThickness < 0.085 || features.inkDensity < 0.19 ? 'calligraphy' : 'cursive';
+  }
+  if (!isAllCaps && features.inkDensity < 0.145 && features.slantAngle >= 0.08 && features.baselineContinuity >= 0.42) {
     return 'calligraphy';
-  }
-  if (!isAllCaps && features.slantAngle > 0.17) {
-    return 'cursive';
   }
 
   // Serif detection: stroke modulation (thick stems / thin crossbars) OR bottom serif foot flare!
@@ -442,38 +475,53 @@ export function matchFontFromCleanMask(
   const letters = text.replace(/[^A-Za-z]/g, '');
   const isAllCaps = letters.length >= 3 && letters === letters.toUpperCase();
 
-  const scored: FontMatchCandidate[] = published.map((font) => {
+  // Score curated Best fonts + style-matched pool (keeps 500+ font libraries fast!)
+  const pool =
+    published.length > 90
+      ? published.filter((f) => {
+          const fk = classifyFontFamilyName(f.family);
+          return (
+            isBestFont(f.family) ||
+            fk === styleKind ||
+            (styleKind === 'calligraphy' && fk === 'cursive') ||
+            (styleKind === 'cursive' && fk === 'calligraphy')
+          );
+        })
+      : published;
+  const candidatePool = pool.length > 0 ? pool : published.slice(0, 80);
+
+  const scored: FontMatchCandidate[] = candidatePool.map((font) => {
     const fVec = measureRenderedFontFeatures(font);
     const fontKind = classifyFontFamilyName(font.family);
 
     const dDensity = Math.abs(features.inkDensity - fVec.inkDensity) / 0.24;
     const dThick = Math.abs(features.strokeThickness - fVec.strokeThickness) / 0.1;
     const dContrast = Math.abs(features.strokeContrast - fVec.strokeContrast) / 1.25;
-    const dSlant = Math.abs(features.slantAngle - fVec.slantAngle) / 0.22;
+    const dSlant = Math.abs(features.slantAngle - fVec.slantAngle) / 0.28;
     const dCont = Math.abs(features.baselineContinuity - fVec.baselineContinuity) / 0.38;
     const dAspect = Math.abs(features.charAspect - fVec.charAspect) / 0.5;
     const dTerm = Math.abs(features.terminalDensity - fVec.terminalDensity) / 0.7;
 
     const geomDist =
-      dDensity * 0.18 +
-      dThick * 0.18 +
-      dContrast * 0.16 +
-      dSlant * 0.2 +
-      dCont * 0.1 +
-      dAspect * 0.08 +
-      dTerm * 0.1;
+      dDensity * 0.16 +
+      dThick * 0.16 +
+      dContrast * 0.14 +
+      dSlant * 0.3 +
+      dCont * 0.09 +
+      dAspect * 0.07 +
+      dTerm * 0.08;
 
     // Gentle category affinity so scores spread realistically (e.g. 92% vs 86% vs 79%)
     let styleAdjust = 0;
     if (fontKind === styleKind) {
-      styleAdjust = 0.09;
+      styleAdjust = 0.11;
     } else if (
       (styleKind === 'calligraphy' && fontKind === 'cursive') ||
       (styleKind === 'cursive' && fontKind === 'calligraphy')
     ) {
       styleAdjust = 0.03;
     } else {
-      styleAdjust = -0.14;
+      styleAdjust = -0.18;
     }
 
     // Extra affinity for classic editorial / invitation serifs on all-caps headers

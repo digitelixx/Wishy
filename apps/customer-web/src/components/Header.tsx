@@ -1,13 +1,15 @@
-import { ChevronDown, LogIn, MapPin, Menu, Search, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import {
-  EVENT_INVITATIONS_COLUMNS,
-  FESTIVAL_GREETINGS_COLUMNS,
-  type MegaMenuGroup,
-} from '../data/navMenus';
+  CATALOG_SECTIONS,
+  searchCatalogCategories,
+  type CatalogCategory,
+  type CatalogSection,
+  type CatalogSectionId,
+} from '@greeting-platform/shared';
+import { ChevronDown, LogIn, MapPin, Menu, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 export type Currency = 'INR' | 'USD';
-type MegaMenuKey = 'events' | 'festivals' | null;
+type MegaMenuKey = CatalogSectionId | null;
 
 const LOCATION_OPTIONS: Array<{ label: string; currency: Currency }> = [
   { label: 'India', currency: 'INR' },
@@ -25,22 +27,22 @@ interface HeaderProps {
   onSearchQueryChange: (value: string) => void;
   onSearchClick: () => void;
   onCategoryJump: (filter: string) => void;
-  onSelectOccasion: (label: string, section: 'Event Invitations' | 'Festival Greetings') => void;
-  activePage?: 'home' | 'templates';
+  onSelectOccasion?: (label: string, section: string) => void;
+  activePage?: 'home' | 'templates' | CatalogSectionId;
 }
 
 export function WishyLogo({ size = 'header' }: { size?: 'header' | 'footer' }) {
   return (
     <a
       href="/"
-      className="group inline-flex items-center focus:outline-none"
+      className="group inline-flex items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a14e]/50 rounded-[6px]"
       aria-label="Wishy Greetings home"
     >
       <img
         src="/images/wishy-logo.png"
         alt="Wishy Greetings"
         className={`w-auto object-contain transition duration-200 group-hover:opacity-90 ${
-          size === 'footer' ? 'h-12 sm:h-14' : 'h-12 sm:h-[54px]'
+          size === 'footer' ? 'h-11 sm:h-13' : 'h-10 sm:h-12 xl:h-[52px]'
         }`}
       />
     </a>
@@ -48,63 +50,70 @@ export function WishyLogo({ size = 'header' }: { size?: 'header' | 'footer' }) {
 }
 
 function MegaMenuPanel({
-  columns,
-  sectionLabel,
-  onSelect,
+  section,
+  panelRef,
+  onNavigate,
 }: {
-  columns: MegaMenuGroup[][];
-  sectionLabel: 'Event Invitations' | 'Festival Greetings';
-  onSelect: (label: string, section: 'Event Invitations' | 'Festival Greetings') => void;
+  section: CatalogSection;
+  panelRef: React.RefObject<HTMLDivElement | null>;
+  onNavigate: () => void;
 }) {
-  const hasTwoColumnGroup = columns.some((col) =>
-    col.some((group) => group.twoColumn)
-  );
+  const columns = useMemo(() => {
+    const cols: CatalogSection['groups'][] = Array.from(
+      { length: section.columnsCount },
+      () => []
+    );
+    for (const grp of section.groups) {
+      cols[grp.column]?.push(grp);
+    }
+    return cols;
+  }, [section]);
+
+  const gridClass =
+    section.columnsCount === 3
+      ? 'grid-cols-2 lg:grid-cols-3 max-w-[780px]'
+      : section.columnsCount === 4
+        ? 'grid-cols-2 lg:grid-cols-4 max-w-[1040px]'
+        : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5';
 
   return (
-    <div className="mx-auto max-w-[1560px] px-6 py-6 sm:px-10 lg:px-14">
-      <div
-        className={`grid gap-x-7 gap-y-5 ${
-          hasTwoColumnGroup
-            ? 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5'
-            : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5'
-        }`}
-      >
-        {columns.map((columnGroups, colIndex) => {
-          const isWide = columnGroups.some((g) => g.twoColumn);
-          return (
-            <div
-              key={colIndex}
-              className={`space-y-5 ${isWide ? 'lg:col-span-2' : ''}`}
-            >
+    <div
+      ref={panelRef}
+      role="region"
+      aria-label={`${section.label} categories`}
+      className="max-h-[calc(100vh-88px)] overflow-y-auto overscroll-contain border-b border-[#ebe8e0] bg-white shadow-[0_24px_50px_-20px_rgba(14,23,38,0.16)]"
+    >
+      <div className="mx-auto max-w-[1560px] px-6 py-6 sm:px-10 lg:px-14">
+        <div className={`grid gap-x-8 gap-y-6 ${gridClass}`}>
+          {columns.map((columnGroups, colIndex) => (
+            <div key={colIndex} className="min-w-0 space-y-6">
               {columnGroups.map((group) => (
-                <div key={group.title}>
-                  <h3 className="mb-2 text-[13px] font-bold tracking-[-0.005em] text-[#0e1726]">
-                    {group.title}
-                  </h3>
-                  <ul
-                    className={
-                      group.twoColumn
-                        ? 'grid grid-cols-2 gap-x-5 gap-y-1.5'
-                        : 'space-y-1.5'
-                    }
+                <div key={group.slug} className="min-w-0">
+                  <a
+                    href={group.url}
+                    onClick={onNavigate}
+                    className="mb-2 block text-[13.5px] font-bold tracking-[-0.005em] text-[#9b762a] transition hover:text-[#78591c] focus:outline-none focus-visible:underline"
                   >
-                    {group.items.map((item) => (
-                      <li key={item}>
-                        <button
-                          type="button"
-                          onClick={() => onSelect(item, sectionLabel)}
-                          className="text-left text-[12.5px] font-normal leading-[1.35] text-[#4e5968] transition hover:text-[#0e1726] hover:underline hover:underline-offset-2"
+                    {group.name}
+                  </a>
+                  <ul className="space-y-1.5">
+                    {group.categories.map((cat) => (
+                      <li key={cat.slug}>
+                        <a
+                          href={cat.url}
+                          onClick={onNavigate}
+                          className="block break-words text-[12.5px] font-medium leading-[1.35] text-[#4e5968] transition hover:text-[#0e1726] hover:underline hover:underline-offset-2 focus:outline-none focus-visible:underline"
                         >
-                          {item}
-                        </button>
+                          {cat.name}
+                        </a>
                       </li>
                     ))}
                   </ul>
                 </div>
               ))}
             </div>
-          );
-        })}
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -116,19 +125,41 @@ export function Header({
   searchQuery,
   onSearchQueryChange,
   onSearchClick,
-  onCategoryJump,
-  onSelectOccasion,
+  onCategoryJump: _onCategoryJump,
   activePage = 'home',
 }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<MegaMenuKey>(null);
+  const [mobileGroup, setMobileGroup] = useState<string | null>(null);
   const [activeMenu, setActiveMenu] = useState<MegaMenuKey>(null);
   const [locationOpen, setLocationOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState('India');
   const [loginOpen, setLoginOpen] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+
   const headerRef = useRef<HTMLElement>(null);
   const locationRef = useRef<HTMLDivElement>(null);
+  const searchWrapRef = useRef<HTMLFormElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const triggerRefs = useRef<Partial<Record<CatalogSectionId, HTMLButtonElement | null>>>({});
   const closeTimerRef = useRef<number | null>(null);
+
+  const navSections = useMemo(() => {
+    const order: CatalogSectionId[] = ['greetings', 'invitations', 'wishes', 'business'];
+    return order
+      .map((id) => CATALOG_SECTIONS.find((s) => s.id === id))
+      .filter((s): s is CatalogSection => Boolean(s));
+  }, []);
+
+  const activeSectionObj = useMemo(
+    () => (activeMenu ? CATALOG_SECTIONS.find((s) => s.id === activeMenu) ?? null : null),
+    [activeMenu]
+  );
+
+  const searchMatches: CatalogCategory[] = useMemo(
+    () => (searchFocused && searchQuery.trim().length > 0 ? searchCatalogCategories(searchQuery, 8) : []),
+    [searchFocused, searchQuery]
+  );
 
   const clearCloseTimer = () => {
     if (closeTimerRef.current !== null) {
@@ -146,29 +177,43 @@ export function Header({
     clearCloseTimer();
     closeTimerRef.current = window.setTimeout(() => {
       setActiveMenu(null);
-    }, 120);
+    }, 150);
   };
+
+  // Lock body scroll when mobile side drawer is open
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileOpen]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        headerRef.current &&
-        !headerRef.current.contains(event.target as Node)
-      ) {
+      const target = event.target as Node;
+      if (headerRef.current && !headerRef.current.contains(target)) {
         setActiveMenu(null);
       }
-      if (
-        locationRef.current &&
-        !locationRef.current.contains(event.target as Node)
-      ) {
+      if (locationRef.current && !locationRef.current.contains(target)) {
         setLocationOpen(false);
+      }
+      if (searchWrapRef.current && !searchWrapRef.current.contains(target)) {
+        setSearchFocused(false);
       }
     };
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        const lastMenu = activeMenu;
         setActiveMenu(null);
         setLocationOpen(false);
         setLoginOpen(false);
+        setSearchFocused(false);
+        setMobileOpen(false);
+        if (lastMenu) {
+          triggerRefs.current[lastMenu]?.focus();
+        }
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -178,7 +223,7 @@ export function Header({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, []);
+  }, [activeMenu]);
 
   const handleSelectLocation = (option: { label: string; currency: Currency }) => {
     setSelectedLocation(option.label);
@@ -186,14 +231,21 @@ export function Header({
     setLocationOpen(false);
   };
 
-  const handleSelectItem = (
-    label: string,
-    section: 'Event Invitations' | 'Festival Greetings'
+  const handleTriggerKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    sectionId: CatalogSectionId
   ) => {
-    setActiveMenu(null);
-    setMobileOpen(false);
-    setMobileSection(null);
-    onSelectOccasion(label, section);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      openMenu(sectionId);
+      window.setTimeout(() => {
+        const firstLink = panelRef.current?.querySelector('a');
+        firstLink?.focus();
+      }, 20);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setActiveMenu((prev) => (prev === sectionId ? null : sectionId));
+    }
   };
 
   return (
@@ -203,133 +255,169 @@ export function Header({
       className="sticky top-0 z-50 border-b border-[#efede7] bg-white"
       style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
     >
-      <div className="mx-auto flex h-[76px] max-w-[1560px] items-center justify-between gap-4 px-6 sm:px-10 lg:gap-6 lg:px-14">
-        {/* Logo */}
-        <div className="shrink-0">
-          <WishyLogo />
+      <div className="mx-auto flex h-[74px] max-w-[1560px] items-center justify-between gap-2 px-4 sm:px-8 xl:gap-4 xl:px-14">
+        {/* Left Group: Logo + Nav (Greetings | Invitations | Wishes | Business | Templates) + Search Bar */}
+        <div className="flex min-w-0 items-center gap-4 xl:gap-6">
+          <div className="shrink-0">
+            <WishyLogo />
+          </div>
+
+          {/* Desktop Nav */}
+          <nav className="hidden min-w-0 items-center gap-1 lg:flex" aria-label="Primary">
+            {navSections.map((sec) => {
+              const isOpen = activeMenu === sec.id;
+              const isCurrent = activePage === sec.id;
+              return (
+                <button
+                  key={sec.id}
+                  ref={(el) => {
+                    triggerRefs.current[sec.id] = el;
+                  }}
+                  type="button"
+                  onMouseEnter={() => openMenu(sec.id)}
+                  onClick={() => setActiveMenu((prev) => (prev === sec.id ? null : sec.id))}
+                  onKeyDown={(e) => handleTriggerKeyDown(e, sec.id)}
+                  aria-expanded={isOpen}
+                  aria-haspopup="true"
+                  className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded-[6px] px-3 py-2 text-[13.5px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a14e]/50 ${
+                    isOpen
+                      ? 'bg-[#f5efe1] text-[#0e1726] ring-1 ring-[#d8b873]'
+                      : isCurrent
+                        ? 'bg-[#f7f3eb] text-[#8c641c]'
+                        : 'text-[#0e1726] hover:bg-[#f3f5f8]'
+                  }`}
+                >
+                  <span>{sec.label}</span>
+                </button>
+              );
+            })}
+
+            <a
+              href="/templates"
+              onMouseEnter={() => {
+                clearCloseTimer();
+                setActiveMenu(null);
+              }}
+              className={`inline-flex items-center whitespace-nowrap rounded-[6px] px-3 py-2 text-[13.5px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a14e]/50 ${
+                activePage === 'templates'
+                  ? 'bg-[#f7f3eb] text-[#8c641c]'
+                  : 'text-[#0e1726] hover:bg-[#f3f5f8]'
+              }`}
+            >
+              Templates
+            </a>
+
+            {/* Search Bar directly after Templates */}
+            <form
+              ref={searchWrapRef}
+              className="relative ml-2 flex items-center"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setActiveMenu(null);
+                setSearchFocused(false);
+                const q = searchQuery.trim();
+                if (q) {
+                  const topMatch = searchCatalogCategories(q, 1)[0];
+                  if (topMatch && topMatch.name.toLowerCase() === q.toLowerCase()) {
+                    window.location.href = topMatch.url;
+                    return;
+                  }
+                }
+                if (activePage !== 'templates') {
+                  window.location.href = q
+                    ? `/templates?q=${encodeURIComponent(q)}`
+                    : '/templates';
+                }
+              }}
+              role="search"
+            >
+              <label htmlFor="header-template-search" className="sr-only">
+                Search templates and categories
+              </label>
+              <div className="flex h-[38px] w-[200px] items-center gap-2 rounded-[6px] border border-[#e3e0d7] bg-[#f8f7f4] px-3 transition focus-within:border-[#c9a14e] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#c9a14e]/15 xl:w-[260px]">
+                <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={2.2} />
+                <input
+                  id="header-template-search"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    onSearchQueryChange(e.target.value);
+                    setSearchFocused(true);
+                  }}
+                  onFocus={() => {
+                    clearCloseTimer();
+                    setActiveMenu(null);
+                    setSearchFocused(true);
+                  }}
+                  placeholder="Search templates..."
+                  autoComplete="off"
+                  className="w-full min-w-0 bg-transparent text-[12.5px] font-medium text-[#0e1726] placeholder:text-slate-400 focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => onSearchQueryChange('')}
+                    aria-label="Clear search"
+                    className="rounded-full p-0.5 text-slate-400 transition hover:bg-slate-100 hover:text-[#0e1726]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+
+              {searchMatches.length > 0 && (
+                <div className="absolute left-0 right-0 top-full z-50 mt-2 min-w-[260px] overflow-hidden rounded-xl border border-[#ebe7dc] bg-white p-1.5 shadow-[0_16px_34px_-12px_rgba(14,23,38,0.2)]">
+                  <p className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                    Categories
+                  </p>
+                  {searchMatches.map((cat) => (
+                    <a
+                      key={cat.slug}
+                      href={cat.url}
+                      onClick={() => setSearchFocused(false)}
+                      className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-[#0e1726] transition hover:bg-[#f7f3eb]"
+                    >
+                      <span className="truncate">{cat.name}</span>
+                      <span className="shrink-0 text-[10px] font-semibold text-slate-400">
+                        {cat.groupName}
+                      </span>
+                    </a>
+                  ))}
+                  <a
+                    href={`/templates?q=${encodeURIComponent(searchQuery.trim())}`}
+                    onClick={() => setSearchFocused(false)}
+                    className="mt-1 block rounded-lg border-t border-[#efede7] px-2.5 py-1.5 text-center text-[11.5px] font-semibold text-[#9b762a] hover:bg-[#f9f6ee]"
+                  >
+                    Search all templates for &ldquo;{searchQuery.trim()}&rdquo;
+                  </a>
+                </div>
+              )}
+            </form>
+          </nav>
         </div>
 
-        {/* Desktop Nav */}
-        <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
+        {/* Right Controls: Pricing + Country Selector + My Work + Login */}
+        <div className="hidden shrink-0 items-center gap-3 md:flex xl:gap-5">
           <a
             href="/templates"
             onMouseEnter={() => {
               clearCloseTimer();
               setActiveMenu(null);
             }}
-            onClick={() => onCategoryJump('All')}
-            className={`whitespace-nowrap rounded-[6px] px-3.5 py-2 text-[13.5px] font-semibold text-[#0e1726] transition ${
-              activePage === 'templates'
-                ? 'bg-[#f7f3eb] text-[#8c641c]'
-                : 'hover:bg-[#f3f5f8]'
-            }`}
-          >
-            Templates
-          </a>
-
-          <button
-            type="button"
-            onMouseEnter={() => openMenu('events')}
-            onClick={() =>
-              setActiveMenu((prev) => (prev === 'events' ? null : 'events'))
-            }
-            aria-expanded={activeMenu === 'events'}
-            className={`whitespace-nowrap rounded-[6px] px-3.5 py-2 text-[13.5px] font-semibold text-[#0e1726] transition ${
-              activeMenu === 'events' ? 'bg-[#f1f4f8]' : 'hover:bg-[#f3f5f8]'
-            }`}
-          >
-            Event Invitations
-          </button>
-
-          <button
-            type="button"
-            onMouseEnter={() => openMenu('festivals')}
-            onClick={() =>
-              setActiveMenu((prev) =>
-                prev === 'festivals' ? null : 'festivals'
-              )
-            }
-            aria-expanded={activeMenu === 'festivals'}
-            className={`whitespace-nowrap rounded-[6px] px-3.5 py-2 text-[13.5px] font-semibold text-[#0e1726] transition ${
-              activeMenu === 'festivals' ? 'bg-[#f1f4f8]' : 'hover:bg-[#f3f5f8]'
-            }`}
-          >
-            Festival Greetings
-          </button>
-
-          <a
-            href="#templates-section"
-            onMouseEnter={() => {
-              clearCloseTimer();
-              setActiveMenu(null);
-            }}
-            onClick={() => onCategoryJump('All')}
-            className="whitespace-nowrap rounded-[6px] px-3.5 py-2 text-[13.5px] font-semibold text-[#0e1726] transition hover:bg-[#f3f5f8]"
+            className="whitespace-nowrap rounded-[6px] px-2.5 py-1.5 text-[12.5px] font-semibold text-[#0e1726] transition hover:bg-[#f3f5f8] hover:text-[#b98e3b] xl:text-[13px]"
           >
             Pricing
           </a>
 
-          {/* Search Bar directly after Pricing */}
-          <form
-            className="ml-2 flex items-center"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setActiveMenu(null);
-              if (activePage !== 'templates') {
-                const q = searchQuery.trim();
-                window.location.href = q
-                  ? `/templates?q=${encodeURIComponent(q)}`
-                  : '/templates';
-              }
-            }}
-            role="search"
-          >
-            <label htmlFor="header-template-search" className="sr-only">
-              Search templates
-            </label>
-            <div className="flex h-[38px] w-[220px] items-center gap-2 rounded-[6px] border border-[#e3e0d7] bg-[#f8f7f4] px-3.5 transition focus-within:border-[#c9a14e] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#c9a14e]/15 xl:w-[270px]">
-              <Search
-                className="h-3.5 w-3.5 shrink-0 text-slate-400"
-                strokeWidth={2.2}
-              />
-              <input
-                id="header-template-search"
-                type="text"
-                value={searchQuery}
-                onChange={(e) => onSearchQueryChange(e.target.value)}
-                onFocus={() => {
-                  clearCloseTimer();
-                  setActiveMenu(null);
-                }}
-                placeholder="Search templates..."
-                className="w-full bg-transparent text-[12.5px] font-medium text-[#0e1726] placeholder:text-slate-400 focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => onSearchQueryChange('')}
-                  aria-label="Clear search"
-                  className="rounded-full p-0.5 text-slate-400 transition hover:bg-slate-100 hover:text-[#0e1726]"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
-          </form>
-        </nav>
-
-        {/* Right Controls: Clean borderless India + My Work + Login pill */}
-        <div className="hidden items-center gap-5 md:flex">
-          {/* Location Selector (borderless text trigger) */}
           <div className="relative" ref={locationRef}>
             <button
               type="button"
               onClick={() => setLocationOpen((prev) => !prev)}
               aria-expanded={locationOpen}
               aria-haspopup="listbox"
-              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0e1726] transition hover:text-[#b98e3b]"
+              className="inline-flex items-center gap-1 whitespace-nowrap text-[12.5px] font-semibold text-[#0e1726] transition hover:text-[#b98e3b] xl:text-[13px]"
             >
-              <MapPin className="h-3.5 w-3.5 text-[#c59a42]" />
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#c59a42]" />
               <span>{selectedLocation}</span>
               <ChevronDown
                 className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
@@ -370,8 +458,8 @@ export function Header({
           </div>
 
           <a
-            href="#templates-section"
-            className="whitespace-nowrap text-[13px] font-semibold text-[#0e1726] transition hover:text-[#b98e3b]"
+            href="/templates"
+            className="whitespace-nowrap text-[12.5px] font-semibold text-[#0e1726] transition hover:text-[#b98e3b] xl:text-[13px]"
           >
             My Work
           </a>
@@ -379,7 +467,7 @@ export function Header({
           <button
             type="button"
             onClick={() => setLoginOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#0e1726] px-4 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#1a2740]"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] bg-[#0e1726] px-3.5 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#1a2740] xl:px-4"
           >
             <LogIn className="h-3.5 w-3.5 text-[#dfb663]" strokeWidth={2.2} />
             Login
@@ -387,10 +475,16 @@ export function Header({
         </div>
 
         {/* Mobile actions */}
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
           <button
             type="button"
-            onClick={onSearchClick}
+            onClick={() => {
+              if (activePage === 'home') {
+                onSearchClick();
+              } else {
+                setMobileOpen(true);
+              }
+            }}
             aria-label="Search templates"
             className="flex h-9 w-9 items-center justify-center rounded-[6px] bg-[#f5f4f0] text-[#0e1726]"
           >
@@ -400,6 +494,7 @@ export function Header({
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label="Toggle menu"
+            aria-expanded={mobileOpen}
             className="flex h-9 w-9 items-center justify-center rounded-[6px] border border-[#e6e3da] text-[#0e1726]"
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -407,190 +502,210 @@ export function Header({
         </div>
       </div>
 
-      {/* Desktop Full-Width Mega Menu Dropdown (fits cleanly in one viewport!) */}
-      {activeMenu && (
+      {/* Desktop Full-Width Mega Menu Dropdown with Internal Scroll */}
+      {activeSectionObj && (
         <div
           onMouseEnter={clearCloseTimer}
           onMouseLeave={scheduleCloseMenu}
-          className="absolute left-0 right-0 top-full z-40 hidden border-b border-[#ebe8e0] bg-white shadow-[0_24px_50px_-20px_rgba(14,23,38,0.14)] lg:block"
+          className="absolute left-0 right-0 top-full z-40 hidden lg:block"
         >
-          {activeMenu === 'events' ? (
-            <MegaMenuPanel
-              columns={EVENT_INVITATIONS_COLUMNS}
-              sectionLabel="Event Invitations"
-              onSelect={handleSelectItem}
-            />
-          ) : (
-            <MegaMenuPanel
-              columns={FESTIVAL_GREETINGS_COLUMNS}
-              sectionLabel="Festival Greetings"
-              onSelect={handleSelectItem}
-            />
-          )}
+          <MegaMenuPanel
+            section={activeSectionObj}
+            panelRef={panelRef}
+            onNavigate={() => setActiveMenu(null)}
+          />
         </div>
       )}
 
-      {/* Mobile Menu Drawer */}
+      {/* Mobile Slide-In Side Drawer with Accordions */}
       {mobileOpen && (
-        <div className="max-h-[calc(100vh-74px)] overflow-y-auto border-t border-[#efede7] bg-white px-5 pb-6 pt-3 md:hidden">
-          <nav className="flex flex-col gap-1">
-            <a
-              href="#templates-section"
-              onClick={() => {
-                onCategoryJump('All');
-                setMobileOpen(false);
-              }}
-              className="rounded-lg px-3 py-2.5 text-sm font-semibold text-[#0e1726] hover:bg-[#f7f5f0]"
-            >
-              Templates
-            </a>
-
-            {/* Event Invitations Accordion */}
-            <div>
+        <div className="fixed inset-0 z-[70] lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+          <div
+            className="fixed inset-0 bg-[#0e1726]/40 backdrop-blur-[1px]"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="fixed right-0 top-0 flex h-full w-[88vw] max-w-[360px] flex-col bg-white shadow-2xl">
+            <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-[#efede7] px-5">
+              <WishyLogo />
               <button
                 type="button"
-                onClick={() =>
-                  setMobileSection((prev) =>
-                    prev === 'events' ? null : 'events'
-                  )
-                }
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-[#0e1726] hover:bg-[#f7f5f0]"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close menu"
+                className="flex h-9 w-9 items-center justify-center rounded-[6px] border border-[#e6e3da] text-[#0e1726]"
               >
-                <span>Event Invitations</span>
-                <ChevronDown
-                  className={`h-4 w-4 text-slate-500 transition-transform ${
-                    mobileSection === 'events' ? 'rotate-180' : ''
-                  }`}
-                />
+                <X className="h-4 w-4" />
               </button>
-              {mobileSection === 'events' && (
-                <div className="space-y-4 px-3 pb-3 pt-2">
-                  {EVENT_INVITATIONS_COLUMNS.flat().map((group) => (
-                    <div key={group.title}>
-                      <h4 className="mb-1.5 text-xs font-bold text-[#0e1726]">
-                        {group.title}
-                      </h4>
-                      <div className="flex flex-col gap-1.5 pl-1">
-                        {group.items.map((item) => (
-                          <button
-                            key={item}
-                            type="button"
-                            onClick={() =>
-                              handleSelectItem(item, 'Event Invitations')
-                            }
-                            className="text-left text-[13px] text-[#4e5968] hover:text-[#0e1726]"
-                          >
-                            {item}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
 
-            {/* Festival Greetings Accordion */}
-            <div>
-              <button
-                type="button"
-                onClick={() =>
-                  setMobileSection((prev) =>
-                    prev === 'festivals' ? null : 'festivals'
-                  )
-                }
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-[#0e1726] hover:bg-[#f7f5f0]"
-              >
-                <span>Festival Greetings</span>
-                <ChevronDown
-                  className={`h-4 w-4 text-slate-500 transition-transform ${
-                    mobileSection === 'festivals' ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-              {mobileSection === 'festivals' && (
-                <div className="space-y-4 px-3 pb-3 pt-2">
-                  {FESTIVAL_GREETINGS_COLUMNS.flat().map((group) => (
-                    <div key={group.title}>
-                      <h4 className="mb-1.5 text-xs font-bold text-[#0e1726]">
-                        {group.title}
-                      </h4>
-                      <div className="flex flex-col gap-1.5 pl-1">
-                        {group.items.map((item) => (
-                          <button
-                            key={item}
-                            type="button"
-                            onClick={() =>
-                              handleSelectItem(item, 'Festival Greetings')
-                            }
-                            className="text-left text-[13px] text-[#4e5968] hover:text-[#0e1726]"
-                          >
-                            {item}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <a
-              href="#templates-section"
-              onClick={() => {
-                onCategoryJump('All');
+            {/* Mobile Search */}
+            <form
+              className="border-b border-[#efede7] px-4 py-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const q = searchQuery.trim();
                 setMobileOpen(false);
+                window.location.href = q
+                  ? `/templates?q=${encodeURIComponent(q)}`
+                  : '/templates';
               }}
-              className="rounded-lg px-3 py-2.5 text-sm font-semibold text-[#0e1726] hover:bg-[#f7f5f0]"
             >
-              Pricing
-            </a>
-          </nav>
+              <div className="flex items-center gap-2 rounded-[6px] border border-[#e3e0d7] bg-[#f8f7f4] px-3 py-2">
+                <Search className="h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => onSearchQueryChange(e.target.value)}
+                  placeholder="Search templates or categories..."
+                  className="w-full bg-transparent text-[13px] text-[#0e1726] placeholder:text-slate-400 focus:outline-none"
+                />
+              </div>
+            </form>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-[#efede7] pt-4">
-            <select
-              value={selectedLocation}
-              onChange={(e) => {
-                const match = LOCATION_OPTIONS.find(
-                  (o) => o.label === e.target.value
+            {/* Mobile Accordion Links */}
+            <nav className="flex-1 overflow-y-auto px-3 py-3" aria-label="Mobile navigation">
+              {navSections.map((sec) => {
+                const secOpen = mobileSection === sec.id;
+                return (
+                  <div key={sec.id} className="mt-1">
+                    <button
+                      type="button"
+                      aria-expanded={secOpen}
+                      onClick={() => {
+                        setMobileSection((prev) => (prev === sec.id ? null : sec.id));
+                        setMobileGroup(null);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-[6px] px-3 py-2.5 text-left text-[14px] font-semibold transition ${
+                        secOpen
+                          ? 'bg-[#f5efe1] text-[#0e1726]'
+                          : 'text-[#0e1726] hover:bg-[#f7f5f0]'
+                      }`}
+                    >
+                      <span>{sec.label}</span>
+                      <ChevronDown
+                        className={`h-4 w-4 text-slate-500 transition-transform ${
+                          secOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {secOpen && (
+                      <div className="mt-1 space-y-1 pl-3 pr-1 pb-2">
+                        <a
+                          href={sec.url}
+                          onClick={() => setMobileOpen(false)}
+                          className="block rounded-[6px] px-3 py-1.5 text-[12px] font-semibold text-[#9b762a] hover:bg-[#f9f6ee]"
+                        >
+                          View all {sec.label}
+                        </a>
+                        {sec.groups.map((group) => {
+                          const gKey = `${sec.id}:${group.slug}`;
+                          const grpOpen = mobileGroup === gKey;
+                          return (
+                            <div key={gKey} className="rounded-[6px] border border-[#f0ede6]">
+                              <button
+                                type="button"
+                                aria-expanded={grpOpen}
+                                onClick={() =>
+                                  setMobileGroup((prev) => (prev === gKey ? null : gKey))
+                                }
+                                className="flex w-full items-center justify-between px-3 py-2 text-left text-[13px] font-bold text-[#9b762a]"
+                              >
+                                <span>{group.name}</span>
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+                                    grpOpen ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
+                              {grpOpen && (
+                                <ul className="space-y-1 border-t border-[#f3f0ea] px-3 py-2">
+                                  {group.categories.map((cat) => (
+                                    <li key={cat.slug}>
+                                      <a
+                                        href={cat.url}
+                                        onClick={() => setMobileOpen(false)}
+                                        className="block py-1 text-[13px] text-[#4e5968] hover:text-[#0e1726]"
+                                      >
+                                        {cat.name}
+                                      </a>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
-                if (match) handleSelectLocation(match);
-              }}
-              aria-label="Select location"
-              className="rounded-[6px] border border-[#e6e3da] bg-white px-3.5 py-2 text-xs font-semibold text-[#0e1726] focus:outline-none"
-            >
-              {LOCATION_OPTIONS.map((option) => (
-                <option key={option.label} value={option.label}>
-                  {option.label} ({option.currency})
-                </option>
-              ))}
-            </select>
-            <a
-              href="#templates-section"
-              onClick={() => setMobileOpen(false)}
-              className="rounded-[6px] border border-[#e2dfd6] bg-white px-4 py-2 text-xs font-semibold text-[#0e1726]"
-            >
-              My Work
-            </a>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                setLoginOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#0e1726] px-4 py-2 text-xs font-semibold text-white"
-            >
-              <LogIn className="h-3.5 w-3.5 text-[#dfb663]" />
-              Login
-            </button>
-          </div>
+              })}
+
+              <a
+                href="/templates"
+                onClick={() => setMobileOpen(false)}
+                className={`mt-1 block rounded-[6px] px-3 py-2.5 text-[14px] font-semibold transition ${
+                  activePage === 'templates'
+                    ? 'bg-[#f7f3eb] text-[#8c641c]'
+                    : 'text-[#0e1726] hover:bg-[#f7f5f0]'
+                }`}
+              >
+                Templates
+              </a>
+
+              <a
+                href="/templates"
+                onClick={() => setMobileOpen(false)}
+                className="mt-1 block rounded-[6px] px-3 py-2.5 text-[14px] font-semibold text-[#0e1726] hover:bg-[#f7f5f0]"
+              >
+                Pricing
+              </a>
+            </nav>
+
+            {/* Mobile Footer Controls */}
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-[#efede7] bg-[#fcfbf8] p-4">
+              <select
+                value={selectedLocation}
+                onChange={(e) => {
+                  const match = LOCATION_OPTIONS.find((o) => o.label === e.target.value);
+                  if (match) handleSelectLocation(match);
+                }}
+                aria-label="Select location"
+                className="rounded-[6px] border border-[#e6e3da] bg-white px-3 py-2 text-xs font-semibold text-[#0e1726]"
+              >
+                {LOCATION_OPTIONS.map((option) => (
+                  <option key={option.label} value={option.label}>
+                    {option.label} ({option.currency})
+                  </option>
+                ))}
+              </select>
+              <a
+                href="/templates"
+                onClick={() => setMobileOpen(false)}
+                className="rounded-[6px] border border-[#e2dfd6] bg-white px-3.5 py-2 text-xs font-semibold text-[#0e1726]"
+              >
+                My Work
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  setLoginOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#0e1726] px-4 py-2 text-xs font-semibold text-white"
+              >
+                <LogIn className="h-3.5 w-3.5 text-[#dfb663]" />
+                Login
+              </button>
+            </div>
+          </aside>
         </div>
       )}
 
       {/* Clean Login Modal */}
       {loginOpen && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0e1726]/45 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0e1726]/45 p-4 backdrop-blur-sm"
           onClick={() => setLoginOpen(false)}
           role="dialog"
           aria-modal="true"
