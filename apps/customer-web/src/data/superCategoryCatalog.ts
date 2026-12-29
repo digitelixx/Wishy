@@ -1,13 +1,18 @@
 import {
-  EVENT_INVITATIONS_COLUMNS,
-  FESTIVAL_GREETINGS_COLUMNS,
+  BUSINESS_COLUMNS,
+  GREETINGS_COLUMNS,
+  INVITATIONS_COLUMNS,
+  WISHES_COLUMNS,
 } from './navMenus';
+import type { CatalogSectionId } from '@greeting-platform/shared';
 import type { TrendingFrameSpec } from '../components/ExploreTrendingSection';
+
+export type SuperCategoryGroup = CatalogSectionId;
 
 export interface SuperCategoryMeta {
   id: string;
   name: string;
-  group: 'event' | 'festival';
+  group: SuperCategoryGroup;
   subCategories: string[];
   /** Soft pastel card background gradient for the Image-4 horizontal strip */
   tileGradient: string;
@@ -37,8 +42,23 @@ function slugifyId(name: string): string {
 }
 
 const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' | 'subCategories'>> = {
+  'Pre-Wedding': {
+    tileGradient: 'linear-gradient(135deg, #ffd1dc 0%, #ffe6c7 52%, #e9d5ff 100%)',
+    miniBg: '#fdf2f8',
+    miniBorder: '#ec4899',
+    miniText: '#831843',
+    miniAccent: '#d97706',
+    miniSymbol: '◇',
+    miniRotate: '-rotate-[4deg]',
+    framePalettes: [
+      { bg: '#6e1f2f', border: '#e2bc78', textColor: '#fdf1dc', accentColor: '#f2d59b', symbol: '✧', fontStyle: 'italic' },
+      { bg: '#fff4e6', border: '#f0b865', textColor: '#7c3512', accentColor: '#c94f2a', symbol: '❋', fontStyle: 'serif' },
+      { bg: '#f7eef5', border: '#e2bedb', textColor: '#6b2152', accentColor: '#c59a42', symbol: '❀', fontStyle: 'italic' },
+      { bg: '#163d2d', border: '#d8b66c', textColor: '#f2d59b', accentColor: '#dfb663', symbol: '◇', fontStyle: 'serif' },
+    ],
+  },
   Wedding: {
-    tileGradient: 'linear-gradient(135deg, #f3e4f9 0%, #faeef7 100%)',
+    tileGradient: 'linear-gradient(135deg, #f5d0fe 0%, #fde2e4 52%, #fef3c7 100%)',
     miniBg: '#0e192b',
     miniBorder: '#d8b66c',
     miniText: '#f2d59b',
@@ -56,7 +76,7 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
     ],
   },
   Birthday: {
-    tileGradient: 'linear-gradient(135deg, #ffe7dc 0%, #fff4e4 100%)',
+    tileGradient: 'linear-gradient(135deg, #fed7aa 0%, #fbcfe8 52%, #fef08a 100%)',
     miniBg: '#7b2520',
     miniBorder: '#e5bc73',
     miniText: '#fcf3e3',
@@ -91,8 +111,68 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
       { bg: '#15253e', border: '#e2c278', textColor: '#f6e3b8', accentColor: '#f2d59b', symbol: '☾', fontStyle: 'italic' },
     ],
   },
+  'Baby & Kids': {
+    tileGradient: 'linear-gradient(135deg, #bae6fd 0%, #fbcfe8 52%, #fef3c7 100%)',
+    miniBg: '#eff6ff',
+    miniBorder: '#f472b6',
+    miniText: '#1e3a8a',
+    miniAccent: '#f472b6',
+    miniSymbol: '☾',
+    miniRotate: 'rotate-[5deg]',
+    framePalettes: [
+      { bg: '#fff8f5', border: '#e8cfc7', textColor: '#7a332d', accentColor: '#c59a42', symbol: '☾', fontStyle: 'italic' },
+      { bg: '#eef4f8', border: '#ccdae6', textColor: '#1f3e5c', accentColor: '#c59a42', symbol: '✧', fontStyle: 'italic' },
+      { bg: '#edf4ef', border: '#c8dccd', textColor: '#1b4735', accentColor: '#b98e3b', symbol: '◇', fontStyle: 'serif' },
+      { bg: '#fcf5e3', border: '#e6cf9b', textColor: '#8c5e17', accentColor: '#1d4935', symbol: '❋', fontStyle: 'serif' },
+    ],
+  },
+  'Puja & Ceremonies': {
+    tileGradient: 'linear-gradient(135deg, #fed7aa 0%, #fde68a 52%, #bbf7d0 100%)',
+    miniBg: '#fff7ed',
+    miniBorder: '#ea580c',
+    miniText: '#7c2d12',
+    miniAccent: '#16a34a',
+    miniSymbol: '✺',
+    miniRotate: '-rotate-[4deg]',
+    framePalettes: [
+      { bg: '#efe4d4', border: '#d9a472', textColor: '#5c321b', accentColor: '#c45b2b', symbol: '✺', fontStyle: 'serif' },
+      { bg: '#174333', border: '#dfb663', textColor: '#f7e1ad', accentColor: '#dfb663', symbol: '✦', fontStyle: 'italic' },
+      { bg: '#fcf2e3', border: '#e6ca9c', textColor: '#8a4a16', accentColor: '#1d4935', symbol: '❋', fontStyle: 'serif' },
+      { bg: '#6e242a', border: '#e2bc78', textColor: '#fdf1dc', accentColor: '#f2d59b', symbol: '◇', fontStyle: 'serif' },
+    ],
+  },
+  Parties: {
+    tileGradient: 'linear-gradient(135deg, #c4b5fd 0%, #fbcfe8 52%, #fde68a 100%)',
+    miniBg: '#312e81',
+    miniBorder: '#facc15',
+    miniText: '#ffffff',
+    miniAccent: '#f472b6',
+    miniSymbol: '✴',
+    miniRotate: 'rotate-[5deg]',
+    framePalettes: [
+      { bg: '#312e81', border: '#facc15', textColor: '#ffffff', accentColor: '#f472b6', symbol: '✴', fontStyle: 'sans' },
+      { bg: '#0d182b', border: '#dfb663', textColor: '#f5dba0', accentColor: '#dfb663', symbol: '✦', fontStyle: 'serif' },
+      { bg: '#6e153e', border: '#f7c85c', textColor: '#fff6e5', accentColor: '#f7c85c', symbol: '✺', fontStyle: 'italic' },
+      { bg: '#174d36', border: '#f6d58c', textColor: '#ffffff', accentColor: '#f6d58c', symbol: '❋', fontStyle: 'serif' },
+    ],
+  },
+  'Business Events': {
+    tileGradient: 'linear-gradient(135deg, #bfdbfe 0%, #ddd6fe 52%, #fde68a 100%)',
+    miniBg: '#0f172a',
+    miniBorder: '#e2bc6d',
+    miniText: '#f5dba0',
+    miniAccent: '#e2bc6d',
+    miniSymbol: '◆',
+    miniRotate: 'rotate-[4deg]',
+    framePalettes: [
+      { bg: '#0e1726', border: '#c59a42', textColor: '#ffffff', accentColor: '#dfb663', symbol: '◆', fontStyle: 'sans' },
+      { bg: '#173054', border: '#dfb663', textColor: '#f5dba0', accentColor: '#dfb663', symbol: '◇', fontStyle: 'sans' },
+      { bg: '#f4f5f7', border: '#cfd6e0', textColor: '#0e1726', accentColor: '#c59a42', symbol: '✦', fontStyle: 'sans' },
+      { bg: '#ffffff', border: '#d8dfe9', textColor: '#0e1726', accentColor: '#173054', symbol: '◆', fontStyle: 'sans' },
+    ],
+  },
   Anniversary: {
-    tileGradient: 'linear-gradient(135deg, #e3f0ea 0%, #f4faf6 100%)',
+    tileGradient: 'linear-gradient(135deg, #a7f3d0 0%, #d9f99d 50%, #fef08a 100%)',
     miniBg: '#174333',
     miniBorder: '#dfb663',
     miniText: '#f7e1ad',
@@ -110,7 +190,7 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
     ],
   },
   Memorial: {
-    tileGradient: 'linear-gradient(135deg, #e9edf3 0%, #f5f7fa 100%)',
+    tileGradient: 'linear-gradient(135deg, #e2e8f0 0%, #f1f5f9 55%, #f8fafc 100%)',
     miniBg: '#f6f7fa',
     miniBorder: '#ccd4df',
     miniText: '#2d3748',
@@ -128,7 +208,7 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
     ],
   },
   'School & Career': {
-    tileGradient: 'linear-gradient(135deg, #e2ebfc 0%, #f1f5ff 100%)',
+    tileGradient: 'linear-gradient(135deg, #bfdbfe 0%, #c7d2fe 52%, #a5f3fc 100%)',
     miniBg: '#173054',
     miniBorder: '#dfb663',
     miniText: '#ffffff',
@@ -200,7 +280,7 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
     ],
   },
   National: {
-    tileGradient: 'linear-gradient(135deg, #ffead6 0%, #e4f3eb 100%)',
+    tileGradient: 'linear-gradient(135deg, #fed7aa 0%, #ffffff 50%, #bbf7d0 100%)',
     miniBg: '#ffffff',
     miniBorder: '#1a3366',
     miniText: '#0e1726',
@@ -235,8 +315,53 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
       { bg: '#f5e8cc', border: '#d49a3a', textColor: '#5c2d0c', accentColor: '#a84316', symbol: '❋', fontStyle: 'serif' },
     ],
   },
+  'Hindu (Jan-May)': {
+    tileGradient: 'linear-gradient(135deg, #fde68a 0%, #fed7aa 50%, #fbcfe8 100%)',
+    miniBg: '#ffe6b3',
+    miniBorder: '#f59e0b',
+    miniText: '#7c2d12',
+    miniAccent: '#e11d48',
+    miniSymbol: '✺',
+    miniRotate: '-rotate-[4deg]',
+    framePalettes: [
+      { bg: '#fff5df', border: '#f0b865', textColor: '#7c3512', accentColor: '#c94f2a', symbol: '❋', fontStyle: 'serif' },
+      { bg: '#fdf9f4', border: '#e8a2c8', textColor: '#822368', accentColor: '#24b3a8', symbol: '✿', fontStyle: 'italic' },
+      { bg: '#fcf0d4', border: '#e2aa4a', textColor: '#6b360d', accentColor: '#c45b2b', symbol: '✦', fontStyle: 'serif' },
+      { bg: '#6e153e', border: '#f7c85c', textColor: '#fff6e5', accentColor: '#f7c85c', symbol: '✺', fontStyle: 'italic' },
+    ],
+  },
+  'Hindu (Jun-Sep)': {
+    tileGradient: 'linear-gradient(135deg, #99f6e4 0%, #bae6fd 52%, #fde68a 100%)',
+    miniBg: '#164e63',
+    miniBorder: '#0d9488',
+    miniText: '#fef08a',
+    miniAccent: '#facc15',
+    miniSymbol: '❋',
+    miniRotate: 'rotate-[5deg]',
+    framePalettes: [
+      { bg: '#164e63', border: '#facc15', textColor: '#fef9c3', accentColor: '#5eead4', symbol: '❋', fontStyle: 'serif' },
+      { bg: '#1e3c30', border: '#dfb663', textColor: '#f6e4b8', accentColor: '#f2d59b', symbol: '◇', fontStyle: 'italic' },
+      { bg: '#fff5df', border: '#f0b865', textColor: '#7c3512', accentColor: '#0d9488', symbol: '✦', fontStyle: 'serif' },
+      { bg: '#f5e8cc', border: '#d49a3a', textColor: '#5c2d0c', accentColor: '#a84316', symbol: '❋', fontStyle: 'serif' },
+    ],
+  },
+  'Hindu (Oct-Dec)': {
+    tileGradient: 'linear-gradient(135deg, #fbcfe8 0%, #fde68a 52%, #fdba74 100%)',
+    miniBg: '#6e153e',
+    miniBorder: '#f7c85c',
+    miniText: '#fff6e5',
+    miniAccent: '#fbbf24',
+    miniSymbol: '✺',
+    miniRotate: '-rotate-[5deg]',
+    framePalettes: [
+      { bg: '#6e153e', border: '#f7c85c', textColor: '#fff6e5', accentColor: '#f7c85c', symbol: '✺', fontStyle: 'italic' },
+      { bg: '#7b2126', border: '#f2cf78', textColor: '#fff3d9', accentColor: '#f2cf78', symbol: '✺', fontStyle: 'serif' },
+      { bg: '#fcf0d4', border: '#e2aa4a', textColor: '#6b360d', accentColor: '#c45b2b', symbol: '✦', fontStyle: 'serif' },
+      { bg: '#1e3c30', border: '#dfb663', textColor: '#f6e4b8', accentColor: '#f2d59b', symbol: '◇', fontStyle: 'italic' },
+    ],
+  },
   Muslim: {
-    tileGradient: 'linear-gradient(135deg, #d7f0eb 0%, #eaf3fb 100%)',
+    tileGradient: 'linear-gradient(135deg, #99f6e4 0%, #bfdbfe 52%, #c7d2fe 100%)',
     miniBg: '#0d5452',
     miniBorder: '#6ce0d0',
     miniText: '#f9e7b2',
@@ -254,7 +379,7 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
     ],
   },
   Christian: {
-    tileGradient: 'linear-gradient(135deg, #ddf0e6 0%, #fbe9e7 100%)',
+    tileGradient: 'linear-gradient(135deg, #bbf7d0 0%, #fef3c7 50%, #fecaca 100%)',
     miniBg: '#174d36',
     miniBorder: '#f6d58c',
     miniText: '#ffffff',
@@ -271,8 +396,23 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
       { bg: '#1d3c2f', border: '#dfb663', textColor: '#f5e2b5', accentColor: '#d93832', symbol: '✦', fontStyle: 'serif' },
     ],
   },
+  'Sikh & Punjabi': {
+    tileGradient: 'linear-gradient(135deg, #fde68a 0%, #fed7aa 48%, #bfdbfe 100%)',
+    miniBg: '#1e4682',
+    miniBorder: '#f5c14d',
+    miniText: '#fff6e0',
+    miniAccent: '#f5c14d',
+    miniSymbol: '✺',
+    miniRotate: '-rotate-[4deg]',
+    framePalettes: [
+      { bg: '#edaa3a', border: '#9c4e12', textColor: '#451d06', accentColor: '#fff6e0', symbol: '✺', fontStyle: 'italic' },
+      { bg: '#1e4a8c', border: '#f5dba0', textColor: '#fff6df', accentColor: '#f5dba0', symbol: '✦', fontStyle: 'serif' },
+      { bg: '#fcf3dc', border: '#d9a44a', textColor: '#5c2d08', accentColor: '#1e4a8c', symbol: '❋', fontStyle: 'serif' },
+      { bg: '#153466', border: '#dfb663', textColor: '#f5dba0', accentColor: '#9fc3f5', symbol: '◇', fontStyle: 'italic' },
+    ],
+  },
   Sikh: {
-    tileGradient: 'linear-gradient(135deg, #fff0c4 0%, #e4ecfa 100%)',
+    tileGradient: 'linear-gradient(135deg, #fde68a 0%, #fed7aa 48%, #bfdbfe 100%)',
     miniBg: '#edaa3a',
     miniBorder: '#5c280a',
     miniText: '#451d06',
@@ -290,7 +430,7 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
     ],
   },
   'New Year': {
-    tileGradient: 'linear-gradient(135deg, #e7e4fb 0%, #fde8e2 100%)',
+    tileGradient: 'linear-gradient(135deg, #ddd6fe 0%, #fbcfe8 52%, #fed7aa 100%)',
     miniBg: '#261f24',
     miniBorder: '#e6a89a',
     miniText: '#f7dca2',
@@ -308,7 +448,7 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
     ],
   },
   'Jain & Buddhist': {
-    tileGradient: 'linear-gradient(135deg, #fff4d9 0%, #eef2e8 100%)',
+    tileGradient: 'linear-gradient(135deg, #fef08a 0%, #dcfce7 52%, #ffedd5 100%)',
     miniBg: '#faf6ec',
     miniBorder: '#d9b56c',
     miniText: '#5e3f10',
@@ -326,7 +466,7 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
     ],
   },
   'Parsi & Sindhi': {
-    tileGradient: 'linear-gradient(135deg, #e0f0f8 0%, #fdf1e2 100%)',
+    tileGradient: 'linear-gradient(135deg, #bae6fd 0%, #fde68a 52%, #fecdd3 100%)',
     miniBg: '#163d5c',
     miniBorder: '#e2bc78',
     miniText: '#f5e0b0',
@@ -344,7 +484,7 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
     ],
   },
   Jayanti: {
-    tileGradient: 'linear-gradient(135deg, #fbe8d8 0%, #f1eaf8 100%)',
+    tileGradient: 'linear-gradient(135deg, #fed7aa 0%, #e9d5ff 52%, #fde68a 100%)',
     miniBg: '#4f2c17',
     miniBorder: '#e6b86a',
     miniText: '#fae6be',
@@ -361,13 +501,148 @@ const STYLE_MAP: Record<string, Omit<SuperCategoryMeta, 'id' | 'name' | 'group' 
       { bg: '#183c2c', border: '#dfbe75', textColor: '#f6e7c2', accentColor: '#dfbe75', symbol: '◇', fontStyle: 'italic' },
     ],
   },
+  'Special Days': {
+    tileGradient: 'linear-gradient(135deg, #fecdd3 0%, #f5d0fe 52%, #fde68a 100%)',
+    miniBg: '#fff1f2',
+    miniBorder: '#e11d48',
+    miniText: '#881337',
+    miniAccent: '#f59e0b',
+    miniSymbol: '✦',
+    miniRotate: 'rotate-[4deg]',
+    framePalettes: [
+      { bg: '#6e1f2f', border: '#f2d0b6', textColor: '#fff1eb', accentColor: '#f2c89c', symbol: '❀', fontStyle: 'italic' },
+      { bg: '#fff4e6', border: '#f0b865', textColor: '#7c3512', accentColor: '#e11d48', symbol: '✦', fontStyle: 'serif' },
+      { bg: '#fdf2f8', border: '#f9a8d4', textColor: '#831843', accentColor: '#c59a42', symbol: '✧', fontStyle: 'italic' },
+      { bg: '#0e192b', border: '#e2bc6d', textColor: '#f5e0b0', accentColor: '#f2d59b', symbol: '✶', fontStyle: 'serif' },
+    ],
+  },
+  'Awareness Days': {
+    tileGradient: 'linear-gradient(135deg, #a7f3d0 0%, #bae6fd 52%, #d9f99d 100%)',
+    miniBg: '#ecfdf5',
+    miniBorder: '#16a34a',
+    miniText: '#14532d',
+    miniAccent: '#0ea5e9',
+    miniSymbol: '❋',
+    miniRotate: '-rotate-[4deg]',
+    framePalettes: [
+      { bg: '#ecfdf5', border: '#86efac', textColor: '#14532d', accentColor: '#0284c7', symbol: '❋', fontStyle: 'sans' },
+      { bg: '#eff6ff', border: '#93c5fd', textColor: '#1e3a8a', accentColor: '#16a34a', symbol: '✦', fontStyle: 'serif' },
+      { bg: '#163a2c', border: '#86efac', textColor: '#ecfdf5', accentColor: '#7dd3fc', symbol: '◇', fontStyle: 'sans' },
+      { bg: '#ffffff', border: '#bbf7d0', textColor: '#14532d', accentColor: '#0ea5e9', symbol: '✧', fontStyle: 'serif' },
+    ],
+  },
+  'Daily Wishes': {
+    tileGradient: 'linear-gradient(135deg, #fef08a 0%, #fed7aa 52%, #fbcfe8 100%)',
+    miniBg: '#fff5de',
+    miniBorder: '#e5b96b',
+    miniText: '#6d4515',
+    miniAccent: '#c59a42',
+    miniSymbol: '☀',
+    miniRotate: '-rotate-[4deg]',
+    framePalettes: [
+      { bg: '#fff5de', border: '#e5b96b', textColor: '#5c390e', accentColor: '#c59a42', symbol: '☀', fontStyle: 'italic' },
+      { bg: '#182738', border: '#dfc07a', textColor: '#f9f4e7', accentColor: '#dfc07a', symbol: '☾', fontStyle: 'serif' },
+      { bg: '#fcf3e0', border: '#e4c791', textColor: '#0e1726', accentColor: '#b98e3b', symbol: '✦', fontStyle: 'italic' },
+      { bg: '#163a2c', border: '#e2c278', textColor: '#fdf4dc', accentColor: '#e2c278', symbol: '❋', fontStyle: 'serif' },
+    ],
+  },
+  'Personal Wishes': {
+    tileGradient: 'linear-gradient(135deg, #a7f3d0 0%, #bae6fd 52%, #fef08a 100%)',
+    miniBg: '#163a2c',
+    miniBorder: '#e2c278',
+    miniText: '#fdf4dc',
+    miniAccent: '#e2c278',
+    miniSymbol: '✦',
+    miniRotate: 'rotate-[5deg]',
+    framePalettes: [
+      { bg: '#163a2c', border: '#e2c278', textColor: '#fdf4dc', accentColor: '#e2c278', symbol: '✦', fontStyle: 'italic' },
+      { bg: '#faf6ee', border: '#d6c29d', textColor: '#2a231c', accentColor: '#9b762a', symbol: '◇', fontStyle: 'serif' },
+      { bg: '#0e192b', border: '#d8b66c', textColor: '#f2d59b', accentColor: '#dfb663', symbol: '✧', fontStyle: 'serif' },
+      { bg: '#ffffff', border: '#e3d5b8', textColor: '#0e1726', accentColor: '#c59a42', symbol: '❋', fontStyle: 'italic' },
+    ],
+  },
+  'Love & Relationships': {
+    tileGradient: 'linear-gradient(135deg, #fbcfe8 0%, #fecdd3 52%, #e9d5ff 100%)',
+    miniBg: '#6e1f2f',
+    miniBorder: '#f2d0b6',
+    miniText: '#fff1eb',
+    miniAccent: '#f2c89c',
+    miniSymbol: '❀',
+    miniRotate: '-rotate-[5deg]',
+    framePalettes: [
+      { bg: '#6e1f2f', border: '#f2d0b6', textColor: '#fff1eb', accentColor: '#f2c89c', symbol: '❀', fontStyle: 'italic' },
+      { bg: '#fdf0ed', border: '#e3b9b0', textColor: '#5e1f2a', accentColor: '#9b4450', symbol: '✧', fontStyle: 'italic' },
+      { bg: '#ffffff', border: '#e5cdd2', textColor: '#6e1f2f', accentColor: '#c59a42', symbol: '✦', fontStyle: 'serif' },
+      { bg: '#3f1120', border: '#e6bc7c', textColor: '#fff3e8', accentColor: '#e6bc7c', symbol: '❋', fontStyle: 'italic' },
+    ],
+  },
+  Marketing: {
+    tileGradient: 'linear-gradient(135deg, #bfdbfe 0%, #a5f3fc 52%, #fde68a 100%)',
+    miniBg: '#0e192b',
+    miniBorder: '#e2bc6d',
+    miniText: '#ffffff',
+    miniAccent: '#e2bc6d',
+    miniSymbol: '◆',
+    miniRotate: 'rotate-[4deg]',
+    framePalettes: [
+      { bg: '#0e192b', border: '#e2bc6d', textColor: '#ffffff', accentColor: '#e2bc6d', symbol: '◆', fontStyle: 'sans' },
+      { bg: '#f4f6fa', border: '#cbd6e6', textColor: '#0e1726', accentColor: '#1e4a8c', symbol: '★', fontStyle: 'sans' },
+      { bg: '#173054', border: '#dfb663', textColor: '#f5dba0', accentColor: '#dfb663', symbol: '◇', fontStyle: 'sans' },
+      { bg: '#ffffff', border: '#d8dfe9', textColor: '#0e1726', accentColor: '#b98e3b', symbol: '✦', fontStyle: 'sans' },
+    ],
+  },
+  'Cards & Stationery': {
+    tileGradient: 'linear-gradient(135deg, #fde68a 0%, #e5e7eb 52%, #c7d2fe 100%)',
+    miniBg: '#0e1726',
+    miniBorder: '#dfc07a',
+    miniText: '#f5e0b0',
+    miniAccent: '#dfc07a',
+    miniSymbol: '◇',
+    miniRotate: '-rotate-[4deg]',
+    framePalettes: [
+      { bg: '#0e1726', border: '#dfc07a', textColor: '#ffffff', accentColor: '#dfc07a', symbol: '◇', fontStyle: 'sans' },
+      { bg: '#fffdf8', border: '#c59a42', textColor: '#0e1726', accentColor: '#9b762a', symbol: '★', fontStyle: 'serif' },
+      { bg: '#f4f5f7', border: '#cfd6e0', textColor: '#0e1726', accentColor: '#c59a42', symbol: '✦', fontStyle: 'serif' },
+      { bg: '#1c2b3d', border: '#e2bc78', textColor: '#f7e6bd', accentColor: '#e2bc78', symbol: '◆', fontStyle: 'serif' },
+    ],
+  },
+  Announcements: {
+    tileGradient: 'linear-gradient(135deg, #c7d2fe 0%, #bae6fd 52%, #fde68a 100%)',
+    miniBg: '#173054',
+    miniBorder: '#e2bc6d',
+    miniText: '#ffffff',
+    miniAccent: '#f2d59b',
+    miniSymbol: '✶',
+    miniRotate: 'rotate-[5deg]',
+    framePalettes: [
+      { bg: '#173054', border: '#e2bc6d', textColor: '#ffffff', accentColor: '#f2d59b', symbol: '✶', fontStyle: 'sans' },
+      { bg: '#faf6ee', border: '#dfd0b4', textColor: '#0e1726', accentColor: '#b98e3b', symbol: '✦', fontStyle: 'serif' },
+      { bg: '#f4f6f9', border: '#cbd4e0', textColor: '#1e293b', accentColor: '#64748b', symbol: '◇', fontStyle: 'serif' },
+      { bg: '#0e1726', border: '#c59a42', textColor: '#f5dba0', accentColor: '#c59a42', symbol: '◆', fontStyle: 'sans' },
+    ],
+  },
+  'Community & Social': {
+    tileGradient: 'linear-gradient(135deg, #bbf7d0 0%, #99f6e4 52%, #fef08a 100%)',
+    miniBg: '#edf4f1',
+    miniBorder: '#b5cec4',
+    miniText: '#12382a',
+    miniAccent: '#1f5c45',
+    miniSymbol: '❋',
+    miniRotate: '-rotate-[5deg]',
+    framePalettes: [
+      { bg: '#edf4f1', border: '#b5cec4', textColor: '#12382a', accentColor: '#1f5c45', symbol: '❋', fontStyle: 'sans' },
+      { bg: '#17382b', border: '#d8b66c', textColor: '#f2e0b4', accentColor: '#d8b66c', symbol: '✦', fontStyle: 'serif' },
+      { bg: '#f4f6fa', border: '#cbd6e6', textColor: '#0e1726', accentColor: '#1f5c45', symbol: '◇', fontStyle: 'sans' },
+      { bg: '#ffffff', border: '#d1ded8', textColor: '#12382a', accentColor: '#b98e3b', symbol: '★', fontStyle: 'sans' },
+    ],
+  },
 };
 
 const DEFAULT_META_STYLE = STYLE_MAP.Wedding;
 
 function buildFromColumns(
   columns: { title: string; items: string[] }[][],
-  group: 'event' | 'festival'
+  group: SuperCategoryGroup
 ): SuperCategoryMeta[] {
   const result: SuperCategoryMeta[] = [];
   for (const col of columns) {
@@ -386,8 +661,10 @@ function buildFromColumns(
 }
 
 export const ALL_SUPER_CATEGORIES: SuperCategoryMeta[] = [
-  ...buildFromColumns(EVENT_INVITATIONS_COLUMNS, 'event'),
-  ...buildFromColumns(FESTIVAL_GREETINGS_COLUMNS, 'festival'),
+  ...buildFromColumns(GREETINGS_COLUMNS, 'greetings'),
+  ...buildFromColumns(INVITATIONS_COLUMNS, 'invitations'),
+  ...buildFromColumns(WISHES_COLUMNS, 'wishes'),
+  ...buildFromColumns(BUSINESS_COLUMNS, 'business'),
 ];
 
 /** Builds a rich 7+ card grid of curated frames for any super category (or filtered sub-category). */

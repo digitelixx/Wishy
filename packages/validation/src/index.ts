@@ -24,6 +24,10 @@ export const SuperCategoryInputSchema = z.object({
     .max(120)
     .regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens')
     .optional(),
+  section: z
+    .enum(['invitations', 'greetings', 'wishes', 'business'])
+    .optional()
+    .default('invitations'),
   description: z.string().max(1000).optional().default(''),
   imageUrl: z.string().max(500).nullable().optional(),
   sortOrder: z.coerce.number().int().min(0).default(0),
@@ -42,6 +46,7 @@ export const CategoryInputSchema = z.object({
   description: z.string().max(1000).optional().default(''),
   imageUrl: z.string().max(500).nullable().optional(),
   sortOrder: z.coerce.number().int().min(0).default(0),
+  isSolemn: z.boolean().optional().default(false),
   status: z.enum(['draft', 'published', 'archived']).default('draft'),
   seoTitle: z.string().max(160).nullable().optional(),
   seoDescription: z.string().max(320).nullable().optional(),

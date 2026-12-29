@@ -3,9 +3,13 @@ import '../styles/global.css';
 
 interface Props {
   title?: string;
+  description?: string;
 }
 
-const { title = 'Wishy Greetings | Digital Invitations & Greeting Cards' } = Astro.props;
+const {
+  title = 'Wishy Greetings | Digital Invitations & Greeting Cards',
+  description = 'Create and customize digital invitations, festival greetings, daily wishes, and business cards online.',
+} = Astro.props;
 ---
 
 <!doctype html>
@@ -14,6 +18,7 @@ const { title = 'Wishy Greetings | Digital Invitations & Greeting Cards' } = Ast
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{title}</title>
+    <meta name="description" content={description} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

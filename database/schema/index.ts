@@ -42,6 +42,11 @@ export const superCategories = sqliteTable('super_categories', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
+  section: text('section', {
+    enum: ['invitations', 'greetings', 'wishes', 'business'],
+  })
+    .notNull()
+    .default('invitations'),
   description: text('description').default(''),
   imageUrl: text('image_url'),
   sortOrder: integer('sort_order').notNull().default(0),
@@ -63,6 +68,7 @@ export const categories = sqliteTable('categories', {
   description: text('description').default(''),
   imageUrl: text('image_url'),
   sortOrder: integer('sort_order').notNull().default(0),
+  isSolemn: integer('is_solemn', { mode: 'boolean' }).notNull().default(false),
   status: text('status', { enum: ['draft', 'published', 'archived'] })
     .notNull()
     .default('draft'),

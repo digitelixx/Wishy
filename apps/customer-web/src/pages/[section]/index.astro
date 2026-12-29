@@ -1,0 +1,51 @@
+---
+import { CATALOG_SECTIONS, type CatalogSection } from '@greeting-platform/shared';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { CategoryPageApp } from '../../components/CategoryPageApp';
+
+export function getStaticPaths() {
+  return CATALOG_SECTIONS.map((sec) => ({
+    params: { section: sec.slug },
+    props: { section: sec },
+  }));
+}
+
+interface Props {
+  section: CatalogSection;
+}
+
+const { section } = Astro.props;
+const pills = section.groups.map((grp) => ({
+  name: grp.name,
+  slug: grp.slug,
+  url: grp.url,
+  isSolemn: grp.isSolemn,
+}));
+const childGroups = section.groups.map((grp) => ({
+  name: grp.name,
+  slug: grp.slug,
+  url: grp.url,
+  isSolemn: grp.isSolemn,
+  items: grp.categories.map((cat) => ({
+    name: cat.name,
+    slug: cat.slug,
+    url: cat.url,
+    isSolemn: cat.isSolemn,
+  })),
+}));
+---
+
+<BaseLayout title={section.seoTitle} description={section.seoDescription}>
+  <CategoryPageApp
+    client:load
+    mode="section"
+    sectionId={section.id}
+    sectionLabel={section.label}
+    title={section.label}
+    description={section.seoDescription}
+    isSolemn={false}
+    breadcrumbs={[{ label: 'Home', href: '/' }, { label: section.label }]}
+    pills={pills}
+    childGroups={childGroups}
+  />
+</BaseLayout>

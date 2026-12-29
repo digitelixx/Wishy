@@ -17,15 +17,20 @@ import {
   Check,
   Copy,
   Eye,
+  GripHorizontal,
   Image as ImageIcon,
   Italic,
   Layers,
   Loader2,
   MoveHorizontal,
+  Redo2,
+  Ruler,
+  ScanSearch,
   Search,
   Trash2,
   Type,
   Underline,
+  Undo2,
   Upload,
   X,
 } from 'lucide-react';
@@ -39,9 +44,13 @@ import {
 } from '../utils/autoAnalyzeTemplate';
 import {
   preloadAdminFonts,
+  resolveAdminFontUrl,
   type AdminFontRecord,
   type DetectedFontStyleKind,
 } from '../utils/fontStyleMatcher';
+import { classifyFontStyle } from '../utils/fontCatalogMeta';
+import { findBestMatchingFontsByText } from '../utils/pureCodeFontFinder';
+import { loadRemoteFontPreview } from '../utils/parseFontFile';
 
 interface CategoryOption {
   id: number;
@@ -63,20 +72,7 @@ const STYLE_LABELS: Record<DetectedFontStyleKind, string> = {
 };
 
 function classifyFontPill(family: string): DetectedFontStyleKind {
-  const f = family.toLowerCase();
-  if (/pinyon|great vibes|alex brush|allura|parisienne|italianno|herr von/.test(f)) {
-    return 'calligraphy';
-  }
-  if (/script|dancing|sacramento|tangerine|satisfy|yellowtail|caveat|pacifico/.test(f)) {
-    return 'cursive';
-  }
-  if (/playfair|cormorant|cinzel|baskerville|garamond|lora|serif/.test(f)) {
-    return 'serif';
-  }
-  if (/fredoka|lobster|abril|bebas|display/.test(f)) {
-    return 'display';
-  }
-  return 'sans';
+  return classifyFontStyle(family);
 }
 
 function loadHtmlImage(src: string): Promise<HTMLImageElement> {
@@ -126,8 +122,13 @@ export function TemplateUploadWizard({
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [preview2Mode, setPreview2Mode] = useState<'composed' | 'bg-only'>('composed');
   const [showRefBoxes, setShowRefBoxes] = useState(true);
+  const [showRuler, setShowRuler] = useState(true);
   const [refZoom, setRefZoom] = useState(1);
   const [editZoom, setEditZoom] = useState(1);
+  const [snapGuides, setSnapGuides] = useState<{ cx: boolean; cy: boolean }>({
+    cx: false,
+    cy: false,
+  });
 
   // Left sidebar state (Canva-style)
   const [sideTab, setSideTab] = useState<'font' | 'layers'>('font');
@@ -142,6 +143,95 @@ export function TemplateUploadWizard({
     left: number;
     top: number;
   } | null>(null);
+  const [menuFontCategory, setMenuFontCategory] = useState<
+    'suggested' | 'all' | DetectedFontStyleKind
+  >('suggested');
+  const [finderQuery, setFinderQuery] = useState('');
+  const [finderExhaustive, setFinderExhaustive] = useState(false);
+  const [finderRunning, setFinderRunning] = useState(false);
+  const [finderProgress, setFinderProgress] = useState('');
+  const menuDragRef = useRef<{
+    startX: number;
+    startY: number;
+    origLeft: number;
+    origTop: number;
+  } | null>(null);
+
+  // Recently used fonts (max 4, persisted in localStorage)
+  const [recentFonts, setRecentFonts] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem('wishy_recent_admin_fonts');
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((v): v is string => typeof v === 'string').slice(0, 4)
+        : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const recordRecentFont = useCallback((family: string) => {
+    const clean = family.trim();
+    if (!clean) return;
+    setRecentFonts((prev) => {
+      const next = [clean, ...prev.filter((f) => f !== clean)].slice(0, 4);
+      try {
+        window.localStorage.setItem('wishy_recent_admin_fonts', JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  // Undo / Redo snapshot history for layers (Ctrl+Z / Ctrl+Y)
+  const historyRef = useRef<{
+    past: WizardTextLayer[][];
+    future: WizardTextLayer[][];
+  }>({ past: [], future: [] });
+  const [historyMeta, setHistoryMeta] = useState({ canUndo: false, canRedo: false });
+  const layersRef = useRef<WizardTextLayer[]>(layers);
+  layersRef.current = layers;
+
+  const cloneLayers = (list: WizardTextLayer[]): WizardTextLayer[] =>
+    list.map((l) => ({
+      ...l,
+      origBox: l.origBox ? { ...l.origBox } : null,
+      matchedFonts: [...l.matchedFonts],
+    }));
+
+  const syncHistoryMeta = () => {
+    setHistoryMeta({
+      canUndo: historyRef.current.past.length > 0,
+      canRedo: historyRef.current.future.length > 0,
+    });
+  };
+
+  const pushHistory = (snapshot: WizardTextLayer[]) => {
+    const past = historyRef.current.past;
+    past.push(cloneLayers(snapshot));
+    if (past.length > 60) past.shift();
+    historyRef.current.future = [];
+    syncHistoryMeta();
+  };
+
+  const handleUndo = useCallback(() => {
+    const past = historyRef.current.past;
+    if (past.length === 0) return;
+    const prev = past.pop()!;
+    historyRef.current.future.push(cloneLayers(layersRef.current));
+    setLayers(prev);
+    syncHistoryMeta();
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    const future = historyRef.current.future;
+    if (future.length === 0) return;
+    const next = future.pop()!;
+    historyRef.current.past.push(cloneLayers(layersRef.current));
+    setLayers(next);
+    syncHistoryMeta();
+  }, []);
 
   // Step 3 metadata
   const [title, setTitle] = useState('');
@@ -177,6 +267,20 @@ export function TemplateUploadWizard({
     origLeft: number;
     origTop: number;
     moved: boolean;
+    preDragSnapshot: WizardTextLayer[];
+  } | null>(null);
+  const resizeStateRef = useRef<{
+    id: string;
+    handle: 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w';
+    startX: number;
+    startY: number;
+    origLeft: number;
+    origTop: number;
+    origWidth: number;
+    origHeight: number;
+    origFontSize: number;
+    moved: boolean;
+    preSnapshot: WizardTextLayer[];
   } | null>(null);
   const fontSearchInputRef = useRef<HTMLInputElement>(null);
 
@@ -426,11 +530,19 @@ export function TemplateUploadWizard({
     else void handleSelectBackgroundFile(f);
   };
 
-  const updateLayer = (id: string, patch: Partial<WizardTextLayer>) => {
+  const updateLayer = (
+    id: string,
+    patch: Partial<WizardTextLayer>,
+    recordHistory = true
+  ) => {
+    if (recordHistory) {
+      pushHistory(layersRef.current);
+    }
     setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   };
 
   const deleteLayer = (id: string) => {
+    pushHistory(layersRef.current);
     setLayers((prev) => {
       const next = prev.filter((l) => l.id !== id);
       if (selectedLayerId === id) setSelectedLayerId(next[0]?.id ?? null);
@@ -440,6 +552,7 @@ export function TemplateUploadWizard({
   };
 
   const duplicateLayer = (layer: WizardTextLayer) => {
+    pushHistory(layersRef.current);
     const newId = `text-layer-${Date.now()}`;
     const copy: WizardTextLayer = {
       ...layer,
@@ -513,6 +626,7 @@ export function TemplateUploadWizard({
       styleKind: classifyFontPill(config.fontFamily),
       matchedFonts: [],
     };
+    pushHistory(layersRef.current);
     setLayers((prev) => [...prev, newLayer]);
     setSelectedLayerId(newId);
     setEditingLayerId(newId);
@@ -522,6 +636,10 @@ export function TemplateUploadWizard({
   const applyFontToSelected = (family: string, weight?: string, style?: string) => {
     if (!selectedLayer) return;
     const match = adminFonts.find((f) => f.family === family);
+    if (match?.fileUrl) {
+      void loadRemoteFontPreview(match.family, resolveAdminFontUrl(match.fileUrl));
+    }
+    recordRecentFont(family);
     updateLayer(selectedLayer.id, {
       fontFamily: family,
       fontWeight: weight ?? match?.weight ?? selectedLayer.fontWeight,
@@ -534,13 +652,36 @@ export function TemplateUploadWizard({
     setFontMenuAnchor(null);
   }, [step]);
 
+  // Keyboard shortcuts: Escape closes popup; Ctrl+Z undoes; Ctrl+Y / Ctrl+Shift+Z redoes
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFontMenuAnchor(null);
+      if (e.key === 'Escape') {
+        setFontMenuAnchor(null);
+        return;
+      }
+      if (step !== 2) return;
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+      if (isTyping) return;
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        handleRedo();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [step, handleUndo, handleRedo]);
 
   // Build cropped mini Reference preview data URL for the clicked layer (so user sees Reference font right inside dropdown!)
   const menuLayer = useMemo(
@@ -584,6 +725,7 @@ export function TemplateUploadWizard({
       origLeft: layer.left,
       origTop: layer.top,
       moved: false,
+      preDragSnapshot: cloneLayers(layersRef.current),
     };
     (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
   };
@@ -600,27 +742,179 @@ export function TemplateUploadWizard({
     if (rect.width <= 0 || rect.height <= 0) return;
     const dxNat = ((e.clientX - st.startX) / rect.width) * natW;
     const dyNat = ((e.clientY - st.startY) / rect.height) * natH;
-    updateLayer(st.id, {
-      left: Math.max(0, Math.min(natW - 40, Math.round(st.origLeft + dxNat))),
-      top: Math.max(0, Math.min(natH - 20, Math.round(st.origTop + dyNat))),
-    });
+    const activeLayer = layersRef.current.find((l) => l.id === st.id);
+    const boxW = activeLayer?.width ?? 120;
+    const boxH = activeLayer?.height ?? 40;
+    let nextLeft = Math.max(0, Math.min(natW - 40, Math.round(st.origLeft + dxNat)));
+    let nextTop = Math.max(0, Math.min(natH - 20, Math.round(st.origTop + dyNat)));
+
+    // Smart center snap guides
+    const snapTolX = Math.max(8, natW * 0.012);
+    const snapTolY = Math.max(8, natH * 0.012);
+    const snappedCx = Math.abs(nextLeft + boxW / 2 - natW / 2) <= snapTolX;
+    const snappedCy = Math.abs(nextTop + boxH / 2 - natH / 2) <= snapTolY;
+    if (snappedCx) nextLeft = Math.round(natW / 2 - boxW / 2);
+    if (snappedCy) nextTop = Math.round(natH / 2 - boxH / 2);
+    setSnapGuides({ cx: snappedCx, cy: snappedCy });
+
+    updateLayer(st.id, { left: nextLeft, top: nextTop }, false);
   };
 
   const handleBoxPointerUp = (e: ReactPointerEvent<HTMLDivElement>, layer: WizardTextLayer) => {
     const st = dragStateRef.current;
     dragStateRef.current = null;
-    if (st && !st.moved && editingLayerId !== layer.id) {
-      // Open floating Reference-matched font style suggestion dropdown right beside clicked text box!
+    setSnapGuides({ cx: false, cy: false });
+    if (st?.moved) {
+      pushHistory(st.preDragSnapshot);
+    } else if (st && !st.moved && editingLayerId !== layer.id) {
+      // Open draggable Reference-matched font style suggestion dropdown right beside clicked text box!
       const rect = e.currentTarget.getBoundingClientRect();
-      const menuW = 264;
-      const menuH = 310;
+      const menuW = 284;
+      const menuH = 360;
       const left = Math.max(12, Math.min(window.innerWidth - menuW - 12, rect.left));
       const spaceBelow = window.innerHeight - rect.bottom;
       const top =
         spaceBelow >= menuH + 12
           ? rect.bottom + 8
           : Math.max(12, rect.top - menuH - 8);
+      setMenuFontCategory('suggested');
+      setFinderQuery(
+        /^(Heading|Title|Text line)\s+\d+$/i.test(layer.text.trim()) ? '' : layer.text
+      );
+      setFinderProgress('');
       setFontMenuAnchor({ layerId: layer.id, left, top });
+    }
+  };
+
+  const handleResizePointerDown = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    layer: WizardTextLayer,
+    handle: 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w'
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setSelectedLayerId(layer.id);
+    setEditingLayerId(null);
+    setFontMenuAnchor(null);
+    resizeStateRef.current = {
+      id: layer.id,
+      handle,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: layer.left,
+      origTop: layer.top,
+      origWidth: layer.width,
+      origHeight: layer.height,
+      origFontSize: layer.fontSize,
+      moved: false,
+      preSnapshot: cloneLayers(layersRef.current),
+    };
+    (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+  };
+
+  const handleResizePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const st = resizeStateRef.current;
+    const container = preview2BoxRef.current;
+    if (!st || !container) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const dx = ((e.clientX - st.startX) / rect.width) * natW;
+    const dy = ((e.clientY - st.startY) / rect.height) * natH;
+    if (Math.hypot(dx, dy) > 1) st.moved = true;
+
+    let nextLeft = st.origLeft;
+    let nextTop = st.origTop;
+    let nextWidth = st.origWidth;
+    let nextHeight = st.origHeight;
+    let nextFontSize = st.origFontSize;
+
+    if (st.handle === 'e') {
+      nextWidth = Math.max(48, Math.round(st.origWidth + dx));
+    } else if (st.handle === 'w') {
+      const clampedW = Math.max(48, Math.round(st.origWidth - dx));
+      nextLeft = Math.max(0, Math.round(st.origLeft + (st.origWidth - clampedW)));
+      nextWidth = clampedW;
+    } else {
+      // Corner drag: proportional scaling of width, height & fontSize!
+      const signedDx = st.handle === 'ne' || st.handle === 'se' ? dx : -dx;
+      const signedDy = st.handle === 'sw' || st.handle === 'se' ? dy : -dy;
+      const scaleX = (st.origWidth + signedDx) / Math.max(20, st.origWidth);
+      const scaleY = (st.origHeight + signedDy) / Math.max(16, st.origHeight);
+      const scale = Math.max(0.25, Math.min(4, Math.abs(signedDx) >= Math.abs(signedDy) ? scaleX : scaleY));
+      nextWidth = Math.max(48, Math.round(st.origWidth * scale));
+      nextHeight = Math.max(16, Math.round(st.origHeight * scale));
+      nextFontSize = Math.max(10, Math.min(280, Math.round(st.origFontSize * scale)));
+      if (st.handle === 'nw' || st.handle === 'sw') {
+        nextLeft = Math.max(0, Math.round(st.origLeft + (st.origWidth - nextWidth)));
+      }
+      if (st.handle === 'nw' || st.handle === 'ne') {
+        nextTop = Math.max(0, Math.round(st.origTop + (st.origHeight - nextHeight)));
+      }
+    }
+
+    updateLayer(
+      st.id,
+      {
+        left: nextLeft,
+        top: nextTop,
+        width: nextWidth,
+        height: nextHeight,
+        fontSize: nextFontSize,
+      },
+      false
+    );
+  };
+
+  const handleResizePointerUp = () => {
+    const st = resizeStateRef.current;
+    resizeStateRef.current = null;
+    if (st?.moved) {
+      pushHistory(st.preSnapshot);
+    }
+  };
+
+  const handleRunFontFinder = async (layer: WizardTextLayer) => {
+    if (!sourceImgEl || !layer.origBox) return;
+    const query = (finderQuery.trim() || layer.text).trim();
+    if (!query || /^(Heading|Title|Text line)\s+\d+$/i.test(query)) {
+      setFinderProgress('Type the exact words from the image above first.');
+      return;
+    }
+    setFinderRunning(true);
+    setFinderProgress('Preparing Reference crop…');
+    try {
+      const res = await findBestMatchingFontsByText({
+        sourceImg: sourceImgEl,
+        cleanBgImg: customBgImgEl,
+        bbox: layer.origBox,
+        natW,
+        natH,
+        text: query,
+        fonts: adminFonts,
+        exhaustive: finderExhaustive,
+        onProgress: (done, total) => setFinderProgress(`Scanning ${done}/${total} fonts…`),
+      });
+      if (res.matches.length > 0) {
+        const top = res.matches[0]!;
+        const topCat = classifyFontStyle(top.font.family);
+        recordRecentFont(top.font.family);
+        updateLayer(layer.id, {
+          text: query,
+          fontFamily: top.font.family,
+          fontWeight: top.font.weight || '400',
+          fontStyle: top.font.style === 'italic' ? 'italic' : 'normal',
+          styleKind: topCat,
+          matchedFonts: res.matches,
+        });
+        setMenuFontCategory('suggested');
+        setFinderProgress(`Top match: ${top.font.family} (${top.score}%) · ${res.scannedCount} scanned`);
+      } else {
+        setFinderProgress('No match found. Try checking the typed text.');
+      }
+    } catch {
+      setFinderProgress('Font Finder failed. Please try again.');
+    } finally {
+      setFinderRunning(false);
     }
   };
 
@@ -739,17 +1033,17 @@ export function TemplateUploadWizard({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-100">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[radial-gradient(circle_at_top,#eef2ff_0%,#f8fafc_45%,#f1f5f9_100%)]">
       {/* Studio Top Bar */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-5">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-xs font-bold text-white">
+      <header className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/95 px-5 backdrop-blur-sm sm:px-6">
+        <div className="flex items-center gap-5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-xs font-bold text-white shadow-sm shadow-indigo-500/25">
               W
             </div>
             <div className="leading-tight">
-              <h2 className="text-sm font-semibold text-slate-900">Upload Template</h2>
-              <p className="text-[11px] text-slate-500">
+              <h2 className="text-sm font-bold tracking-tight text-slate-900">Upload Template</h2>
+              <p className="text-[11px] font-medium text-slate-500">
                 {step === 1
                   ? 'Upload Reference & Background PNGs'
                   : step === 2
@@ -759,7 +1053,9 @@ export function TemplateUploadWizard({
             </div>
           </div>
 
-          <div className="hidden items-center gap-1.5 md:flex">
+          <div className="hidden h-6 w-px bg-slate-200 md:block" />
+
+          <div className="hidden items-center gap-2 md:flex">
             {[
               { num: 1 as const, label: 'Upload PNG' },
               { num: 2 as const, label: 'Design Studio' },
@@ -768,29 +1064,33 @@ export function TemplateUploadWizard({
               const active = step === s.num;
               const done = step > s.num;
               return (
-                <div key={s.num} className="flex items-center gap-1.5">
+                <div key={s.num} className="flex items-center gap-2">
                   <div
-                    className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                    className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
                       active
-                        ? 'bg-violet-600 text-white'
+                        ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25'
                         : done
                         ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
                         : 'bg-slate-100 text-slate-500'
                     }`}
                   >
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white/20 text-[10px]">
-                      {done ? <Check className="h-3 w-3" /> : s.num}
+                    <span
+                      className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${
+                        active ? 'bg-white/25 text-white' : done ? 'bg-emerald-100 text-emerald-700' : 'bg-white text-slate-500'
+                      }`}
+                    >
+                      {done ? <Check className="h-2.5 w-2.5" /> : s.num}
                     </span>
                     <span>{s.label}</span>
                   </div>
-                  {idx < 2 && <div className="h-px w-3 bg-slate-200" />}
+                  {idx < 2 && <div className={`h-px w-4 ${done ? 'bg-emerald-300' : 'bg-slate-200'}`} />}
                 </div>
               );
             })}
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           {step > 1 && (
             <button
               type="button"
@@ -799,7 +1099,7 @@ export function TemplateUploadWizard({
                 setEditingLayerId(null);
                 setStep(step === 3 ? 2 : 1);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back
@@ -810,7 +1110,7 @@ export function TemplateUploadWizard({
             type="button"
             disabled={processing || Boolean(saving)}
             onClick={onClose}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
           >
             Cancel
           </button>
@@ -820,7 +1120,7 @@ export function TemplateUploadWizard({
               type="button"
               disabled={!uploadedFile || processing}
               onClick={() => void handleStartAnalysis()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-indigo-500/20 transition hover:from-indigo-700 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {processing ? (
                 <>
@@ -843,7 +1143,7 @@ export function TemplateUploadWizard({
                 setEditingLayerId(null);
                 setStep(3);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-violet-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:from-indigo-700 hover:to-violet-700"
             >
               Next
               <ArrowRight className="h-3.5 w-3.5" />
@@ -856,7 +1156,7 @@ export function TemplateUploadWizard({
                 type="button"
                 disabled={Boolean(saving)}
                 onClick={() => void handleSave('draft')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-4 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60"
               >
                 {saving === 'draft' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Draft
@@ -865,7 +1165,7 @@ export function TemplateUploadWizard({
                 type="button"
                 disabled={Boolean(saving)}
                 onClick={() => void handleSave('published')}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60"
               >
                 {saving === 'published' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Publish
@@ -876,7 +1176,7 @@ export function TemplateUploadWizard({
       </header>
 
       {error && (
-        <div className="mx-4 mt-3 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-700">
+        <div className="mx-auto mt-4 flex w-full max-w-5xl items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 shadow-xs">
           <span>{error}</span>
           <button type="button" onClick={() => setError(null)} className="text-red-500 hover:text-red-700">
             <X className="h-3.5 w-3.5" />
@@ -884,11 +1184,27 @@ export function TemplateUploadWizard({
         </div>
       )}
 
-      {/* STEP 1: Two Side-by-Side Upload Boxes (Reference + Background) */}
+      {/* STEP 1: Studio Upload Screen (Reference + Optional Background) */}
       {step === 1 && (
-        <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
-          <div className="w-full max-w-4xl space-y-4">
-            <div className="grid gap-5 md:grid-cols-2">
+        <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-8 sm:px-8">
+          <div className="w-full max-w-5xl space-y-6">
+            {/* Hero Intro */}
+            <div className="mx-auto max-w-2xl text-center">
+              <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200/80 bg-white/90 px-3 py-1 text-[11px] font-semibold tracking-wide text-indigo-700 shadow-xs">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {uniqueAdminFonts.length} Admin fonts loaded · Pure-code text matching
+              </div>
+              <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                Upload your template artwork
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                Add your finished card on the left and an optional clean background on the right.
+                We&apos;ll extract every text layer and match it to your Admin fonts.
+              </p>
+            </div>
+
+            {/* Dual Upload Cards */}
+            <div className="grid gap-6 md:grid-cols-2">
               {/* Slot 1: Reference Image */}
               <div
                 onDragOver={(e) => {
@@ -897,77 +1213,109 @@ export function TemplateUploadWizard({
                 }}
                 onDragLeave={() => setDraggingSlot(null)}
                 onDrop={(e) => handleDropSlot('ref', e)}
-                className={`flex flex-col overflow-hidden rounded-2xl border-2 border-dashed bg-white shadow-sm transition ${
+                className={`group flex flex-col overflow-hidden rounded-2xl border bg-white shadow-[0_12px_36px_-22px_rgba(15,23,42,0.22)] transition-all duration-200 ${
                   draggingSlot === 'ref'
-                    ? 'border-violet-500 bg-violet-50/50'
+                    ? 'border-indigo-500 ring-4 ring-indigo-500/15'
                     : referenceUrl
                     ? 'border-emerald-300'
-                    : 'border-slate-300 hover:border-violet-400'
+                    : 'border-slate-200/90 hover:border-indigo-300 hover:shadow-[0_18px_44px_-22px_rgba(79,70,229,0.26)]'
                 }`}
               >
-                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-5 w-5 items-center justify-center rounded bg-slate-900 text-[10px] font-bold text-white">
+                <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/75 px-5 py-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-bold text-white shadow-xs">
                       1
                     </span>
-                    <span className="text-xs font-semibold text-slate-900">Reference Image</span>
-                    <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
-                      Required
-                    </span>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-slate-900">Reference Image</span>
+                        <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-100">
+                          Required
+                        </span>
+                      </div>
+                    </div>
                   </div>
                   {referenceUrl && (
-                    <button
-                      type="button"
-                      disabled={processing}
-                      onClick={() => {
-                        setUploadedFile(null);
-                        setFileName('');
-                        setReferenceUrl('');
-                        setSourceImgEl(null);
-                      }}
-                      className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        <Check className="h-3 w-3" />
+                        Ready
+                      </span>
+                      <button
+                        type="button"
+                        disabled={processing}
+                        onClick={() => {
+                          setUploadedFile(null);
+                          setFileName('');
+                          setReferenceUrl('');
+                          setSourceImgEl(null);
+                        }}
+                        aria-label="Remove reference image"
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   )}
                 </div>
 
-                <div
-                  onClick={() => !processing && refFileInputRef.current?.click()}
-                  className="flex min-h-[340px] flex-1 cursor-pointer flex-col items-center justify-center p-6 text-center"
-                >
-                  {referenceUrl ? (
-                    <>
-                      <img
-                        src={referenceUrl}
-                        alt="Reference preview"
-                        className="max-h-[260px] w-auto rounded-lg object-contain shadow-md"
-                      />
-                      <p className="mt-3 max-w-full truncate text-xs font-medium text-slate-800">
-                        {fileName}
-                      </p>
-                      <p className="text-[11px] text-slate-400">
-                        {natW} × {natH} px · Click to replace
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
-                        <Upload className="h-5 w-5" />
-                      </div>
-                      <p className="mt-3 text-sm font-semibold text-slate-800">
-                        Upload Reference PNG
-                      </p>
-                      <p className="mt-1 max-w-[260px] text-xs text-slate-500">
-                        Finished card <strong>with text &amp; background</strong>. Code reads text
-                        &amp; matches your Admin fonts.
-                      </p>
-                      <span className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white">
-                        <Upload className="h-3.5 w-3.5" />
-                        Choose Reference Image
-                      </span>
-                    </>
-                  )}
+                <div className="flex flex-1 p-4">
+                  <div
+                    onClick={() => !processing && refFileInputRef.current?.click()}
+                    className={`relative flex min-h-[300px] flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
+                      draggingSlot === 'ref'
+                        ? 'border-indigo-400 bg-indigo-50/60'
+                        : referenceUrl
+                        ? 'border-emerald-200 bg-slate-50/60 hover:bg-slate-100/70'
+                        : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300 hover:bg-indigo-50/30'
+                    }`}
+                  >
+                    {referenceUrl ? (
+                      <>
+                        <div className="relative">
+                          <img
+                            src={referenceUrl}
+                            alt="Reference preview"
+                            className="max-h-[240px] w-auto rounded-lg bg-white object-contain shadow-md ring-1 ring-slate-200"
+                          />
+                        </div>
+                        <p className="mt-3.5 max-w-full truncate text-xs font-semibold text-slate-800">
+                          {fileName}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          {natW} × {natH} px · Click or drop to replace
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-50 to-violet-100 text-indigo-600 ring-1 ring-indigo-100 transition group-hover:scale-105">
+                          <Upload className="h-6 w-6" />
+                        </div>
+                        <p className="mt-4 text-base font-semibold text-slate-900">
+                          Drop your finished card here
+                        </p>
+                        <p className="mt-1.5 max-w-[290px] text-xs leading-relaxed text-slate-500">
+                          Complete design <strong className="text-slate-700">with text &amp; artwork</strong>.
+                          Used to detect every line and match fonts.
+                        </p>
+                        <span className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-indigo-500/20 transition group-hover:from-indigo-700 group-hover:to-violet-700">
+                          <Upload className="h-3.5 w-3.5" />
+                          Choose Reference Image
+                        </span>
+                        <div className="mt-4 flex items-center gap-1.5 text-[10px] font-medium text-slate-400">
+                          {['PNG', 'JPG', 'WEBP'].map((fmt) => (
+                            <span
+                              key={fmt}
+                              className="rounded border border-slate-200 bg-white px-1.5 py-0.5"
+                            >
+                              {fmt}
+                            </span>
+                          ))}
+                          <span>· Up to 15 MB</span>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
                 <input
                   ref={refFileInputRef}
@@ -990,77 +1338,100 @@ export function TemplateUploadWizard({
                 }}
                 onDragLeave={() => setDraggingSlot(null)}
                 onDrop={(e) => handleDropSlot('bg', e)}
-                className={`flex flex-col overflow-hidden rounded-2xl border-2 border-dashed bg-white shadow-sm transition ${
+                className={`group flex flex-col overflow-hidden rounded-2xl border bg-white shadow-[0_12px_36px_-22px_rgba(15,23,42,0.22)] transition-all duration-200 ${
                   draggingSlot === 'bg'
-                    ? 'border-violet-500 bg-violet-50/50'
+                    ? 'border-indigo-500 ring-4 ring-indigo-500/15'
                     : customBgUrl
                     ? 'border-emerald-300'
-                    : 'border-slate-300 hover:border-violet-400'
+                    : 'border-slate-200/90 hover:border-indigo-300 hover:shadow-[0_18px_44px_-22px_rgba(79,70,229,0.26)]'
                 }`}
               >
-                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-5 w-5 items-center justify-center rounded bg-violet-600 text-[10px] font-bold text-white">
+                <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/75 px-5 py-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-600 text-[11px] font-bold text-white shadow-xs">
                       2
                     </span>
-                    <span className="text-xs font-semibold text-slate-900">Background Image</span>
-                    <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                      Optional · Best Quality
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-900">Background Image</span>
+                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-100">
+                        Optional · Best Quality
+                      </span>
+                    </div>
                   </div>
                   {customBgUrl && (
-                    <button
-                      type="button"
-                      disabled={processing}
-                      onClick={() => {
-                        setCustomBgFile(null);
-                        setCustomBgName('');
-                        setCustomBgUrl('');
-                        setCustomBgImgEl(null);
-                      }}
-                      className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        <Check className="h-3 w-3" />
+                        Ready
+                      </span>
+                      <button
+                        type="button"
+                        disabled={processing}
+                        onClick={() => {
+                          setCustomBgFile(null);
+                          setCustomBgName('');
+                          setCustomBgUrl('');
+                          setCustomBgImgEl(null);
+                        }}
+                        aria-label="Remove background image"
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   )}
                 </div>
 
-                <div
-                  onClick={() => !processing && bgFileInputRef.current?.click()}
-                  className="flex min-h-[340px] flex-1 cursor-pointer flex-col items-center justify-center p-6 text-center"
-                >
-                  {customBgUrl ? (
-                    <>
-                      <img
-                        src={customBgUrl}
-                        alt="Background preview"
-                        className="max-h-[260px] w-auto rounded-lg object-contain shadow-md"
-                      />
-                      <p className="mt-3 max-w-full truncate text-xs font-medium text-slate-800">
-                        {customBgName}
-                      </p>
-                      <p className="text-[11px] font-medium text-emerald-700">
-                        Clean background ready · Click to replace
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
-                        <ImageIcon className="h-5 w-5" />
-                      </div>
-                      <p className="mt-3 text-sm font-semibold text-slate-800">
-                        Upload Background PNG
-                      </p>
-                      <p className="mt-1 max-w-[270px] text-xs text-slate-500">
-                        Same design <strong>without text</strong> (flowers/art only). Leave empty
-                        to auto-erase text with code.
-                      </p>
-                      <span className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                        <Upload className="h-3.5 w-3.5" />
-                        Choose Background Image
-                      </span>
-                    </>
-                  )}
+                <div className="flex flex-1 p-4">
+                  <div
+                    onClick={() => !processing && bgFileInputRef.current?.click()}
+                    className={`relative flex min-h-[300px] flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
+                      draggingSlot === 'bg'
+                        ? 'border-indigo-400 bg-indigo-50/60'
+                        : customBgUrl
+                        ? 'border-emerald-200 bg-slate-50/60 hover:bg-slate-100/70'
+                        : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300 hover:bg-indigo-50/30'
+                    }`}
+                  >
+                    {customBgUrl ? (
+                      <>
+                        <img
+                          src={customBgUrl}
+                          alt="Background preview"
+                          className="max-h-[240px] w-auto rounded-lg bg-white object-contain shadow-md ring-1 ring-slate-200"
+                        />
+                        <p className="mt-3.5 max-w-full truncate text-xs font-semibold text-slate-800">
+                          {customBgName}
+                        </p>
+                        <p className="mt-0.5 text-[11px] font-medium text-emerald-700">
+                          Clean background attached · Click or drop to replace
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 ring-1 ring-slate-200 transition group-hover:scale-105 group-hover:bg-emerald-50 group-hover:text-emerald-600 group-hover:ring-emerald-100">
+                          <ImageIcon className="h-6 w-6" />
+                        </div>
+                        <p className="mt-4 text-base font-semibold text-slate-900">
+                          Drop clean background here
+                        </p>
+                        <p className="mt-1.5 max-w-[300px] text-xs leading-relaxed text-slate-500">
+                          Same design <strong className="text-slate-700">without text</strong> (flowers
+                          &amp; frame only). Leave empty to auto-erase text.
+                        </p>
+                        <span className="mt-5 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-xs transition group-hover:border-slate-400 group-hover:bg-slate-50">
+                          <Upload className="h-3.5 w-3.5" />
+                          Choose Background Image
+                        </span>
+                        <div className="mt-4 flex items-center gap-1.5 text-[10px] font-medium text-slate-400">
+                          <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
+                            Zero-patch diff
+                          </span>
+                          <span>· Recommended for best results</span>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
                 <input
                   ref={bgFileInputRef}
@@ -1076,32 +1447,61 @@ export function TemplateUploadWizard({
               </div>
             </div>
 
+            {/* Bottom Progress or Workflow Summary Bar */}
             {processing ? (
-              <div className="rounded-xl border border-violet-200 bg-white px-5 py-3.5 shadow-sm">
-                <div className="flex items-center justify-between text-xs font-semibold text-violet-800">
+              <div className="rounded-2xl border border-indigo-200 bg-white px-6 py-4 shadow-sm">
+                <div className="flex items-center justify-between text-xs font-semibold text-indigo-800">
                   <span className="inline-flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     {processLabel}
                   </span>
                   <span>{processPct}%</span>
                 </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-violet-100">
+                <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-indigo-100">
                   <div
-                    className="h-full rounded-full bg-violet-600 transition-all duration-300"
+                    className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 transition-all duration-300"
                     style={{ width: `${processPct}%` }}
                   />
                 </div>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600">
-                <span>
-                  {customBgUrl
-                    ? 'Both images loaded — pure-code diff will isolate every line accurately!'
-                    : 'Tip: Upload a clean Background Image for exact zero-patch results.'}
-                </span>
-                <span className="font-medium text-slate-500">
-                  {uniqueAdminFonts.length} Admin fonts ready · PNG / JPEG / WEBP · Max 15 MB
-                </span>
+              <div className="grid gap-3 rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-xs sm:grid-cols-3">
+                {[
+                  {
+                    step: '01',
+                    title: 'Upload artwork',
+                    desc: 'Add Reference PNG + optional clean Background',
+                    active: true,
+                  },
+                  {
+                    step: '02',
+                    title: 'Detect & match fonts',
+                    desc: 'Pure-code OCR places editable text boxes',
+                    active: Boolean(uploadedFile),
+                  },
+                  {
+                    step: '03',
+                    title: 'Review & publish',
+                    desc: 'Assign Super Category, Category & Tier',
+                    active: false,
+                  },
+                ].map((item) => (
+                  <div key={item.step} className="flex items-start gap-3">
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${
+                        item.active
+                          ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'
+                          : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {item.step}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-900">{item.title}</p>
+                      <p className="text-[11px] leading-snug text-slate-500">{item.desc}</p>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -1647,6 +2047,30 @@ export function TemplateUploadWizard({
 
                 <div className="mx-0.5 h-5 w-px bg-slate-200" />
 
+                {/* Undo / Redo */}
+                <button
+                  type="button"
+                  disabled={!historyMeta.canUndo}
+                  onClick={handleUndo}
+                  className="rounded-md p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-35"
+                  title="Undo (Ctrl+Z)"
+                  aria-label="Undo"
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!historyMeta.canRedo}
+                  onClick={handleRedo}
+                  className="rounded-md p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-35"
+                  title="Redo (Ctrl+Y)"
+                  aria-label="Redo"
+                >
+                  <Redo2 className="h-3.5 w-3.5" />
+                </button>
+
+                <div className="mx-0.5 h-5 w-px bg-slate-200" />
+
                 {/* Duplicate & Delete */}
                 <button
                   type="button"
@@ -1812,6 +2236,19 @@ export function TemplateUploadWizard({
                         +
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowRuler((v) => !v)}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition ${
+                        showRuler
+                          ? 'border-violet-300 bg-violet-50 text-violet-700'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                      title="Toggle horizontal & vertical rulers"
+                    >
+                      <Ruler className="h-3 w-3" />
+                      Ruler
+                    </button>
                     <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 text-[10.5px] font-medium">
                       <button
                         type="button"
@@ -1851,83 +2288,242 @@ export function TemplateUploadWizard({
                 >
                   <div className="flex min-h-full min-w-full items-center justify-center">
                     {(() => {
+                      const rulerPad = showRuler ? 24 : 0;
                       const fit = Math.min(
-                        Math.max(0.05, (editViewSize.w - 16) / Math.max(1, natW)),
-                        Math.max(0.05, (editViewSize.h - 16) / Math.max(1, natH))
+                        Math.max(0.05, (editViewSize.w - 20 - rulerPad) / Math.max(1, natW)),
+                        Math.max(0.05, (editViewSize.h - 20 - rulerPad) / Math.max(1, natH))
                       );
                       const dispW = Math.max(80, Math.round(natW * fit * editZoom));
                       const dispH = Math.max(80, Math.round(natH * fit * editZoom));
                       const scaleFactor = (dispH || preview2Height) / Math.max(1, natH);
+
+                      // Pick clean ruler tick step (px in natural canvas coordinates)
+                      const pxPerUnit = scaleFactor;
+                      const majorStep =
+                        pxPerUnit * 100 >= 44
+                          ? 100
+                          : pxPerUnit * 200 >= 44
+                            ? 200
+                            : pxPerUnit * 250 >= 44
+                              ? 250
+                              : 500;
+                      const minorStep = majorStep / 2;
+                      const hTicks: number[] = [];
+                      for (let v = 0; v <= natW; v += minorStep) hTicks.push(v);
+                      const vTicks: number[] = [];
+                      for (let v = 0; v <= natH; v += minorStep) vTicks.push(v);
+
                       return (
-                        <div
-                          ref={preview2BoxRef}
-                          className="relative shrink-0 overflow-hidden bg-white shadow-md"
-                          style={{ width: `${dispW}px`, height: `${dispH}px` }}
-                        >
-                          {cleanBgUrl ? (
-                            <img
-                              src={cleanBgUrl}
-                              alt="Editable template background"
-                              className="block h-full w-full object-contain select-none"
-                              draggable={false}
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">
-                              Preparing background…
-                            </div>
+                        <div className="relative shrink-0">
+                          {showRuler && (
+                            <>
+                              {/* Top-left ruler corner junction */}
+                              <div
+                                className="absolute -left-[22px] -top-[22px] flex h-[22px] w-[22px] items-center justify-center border border-slate-200 bg-slate-100 text-[8px] font-bold text-slate-400 select-none"
+                                title="Canvas pixel rulers"
+                              >
+                                px
+                              </div>
+
+                              {/* Horizontal Top Ruler */}
+                              <div
+                                className="absolute -top-[22px] left-0 h-[22px] overflow-hidden border border-b-0 border-slate-200 bg-white select-none"
+                                style={{ width: `${dispW}px` }}
+                                aria-hidden="true"
+                              >
+                                {selectedLayer && (
+                                  <div
+                                    className="absolute bottom-0 top-0 bg-violet-200/55"
+                                    style={{
+                                      left: `${(selectedLayer.left / natW) * 100}%`,
+                                      width: `${Math.max(0.5, (selectedLayer.width / natW) * 100)}%`,
+                                    }}
+                                  />
+                                )}
+                                {hTicks.map((val) => {
+                                  const isMajor = val % majorStep === 0;
+                                  return (
+                                    <div
+                                      key={`hr-${val}`}
+                                      className="absolute bottom-0 border-l border-slate-300"
+                                      style={{
+                                        left: `${(val / natW) * 100}%`,
+                                        height: isMajor ? '100%' : '38%',
+                                      }}
+                                    >
+                                      {isMajor && val < natW && (
+                                        <span className="ml-0.5 block pt-0.5 text-[8.5px] font-medium leading-none text-slate-500">
+                                          {val}
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              {/* Vertical Left Ruler */}
+                              <div
+                                className="absolute -left-[22px] top-0 w-[22px] overflow-hidden border border-r-0 border-slate-200 bg-white select-none"
+                                style={{ height: `${dispH}px` }}
+                                aria-hidden="true"
+                              >
+                                {selectedLayer && (
+                                  <div
+                                    className="absolute left-0 right-0 bg-violet-200/55"
+                                    style={{
+                                      top: `${(selectedLayer.top / natH) * 100}%`,
+                                      height: `${Math.max(0.5, (selectedLayer.height / natH) * 100)}%`,
+                                    }}
+                                  />
+                                )}
+                                {vTicks.map((val) => {
+                                  const isMajor = val % majorStep === 0;
+                                  return (
+                                    <div
+                                      key={`vr-${val}`}
+                                      className="absolute right-0 border-t border-slate-300"
+                                      style={{
+                                        top: `${(val / natH) * 100}%`,
+                                        width: isMajor ? '100%' : '38%',
+                                      }}
+                                    >
+                                      {isMajor && val < natH && (
+                                        <span
+                                          className="block origin-top-left pl-0.5 pt-0.5 text-[8px] font-medium leading-none text-slate-500"
+                                          style={{ writingMode: 'vertical-rl' }}
+                                        >
+                                          {val}
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </>
                           )}
 
-                          {preview2Mode === 'composed' &&
-                            layers.map((layer) => {
-                              const isSelected = layer.id === selectedLayerId;
-                              const isEditing = layer.id === editingLayerId;
-                              const scaledFontPx = Math.max(6, layer.fontSize * scaleFactor);
-                              const scaledSpacing = (layer.letterSpacing ?? 0) * scaleFactor;
-                              const displayText = layer.uppercase
-                                ? layer.text.toUpperCase()
-                                : layer.text;
+                          <div
+                            ref={preview2BoxRef}
+                            className="relative shrink-0 bg-white shadow-md"
+                            style={{ width: `${dispW}px`, height: `${dispH}px` }}
+                          >
+                            <div className="h-full w-full overflow-hidden">
+                              {cleanBgUrl ? (
+                                <img
+                                  src={cleanBgUrl}
+                                  alt="Editable template background"
+                                  className="block h-full w-full object-contain select-none"
+                                  draggable={false}
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">
+                                  Preparing background…
+                                </div>
+                              )}
+                            </div>
 
-                              return (
-                                <div
-                                  key={layer.id}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onPointerDown={(e) => handleBoxPointerDown(e, layer)}
-                                  onPointerMove={handleBoxPointerMove}
-                                  onPointerUp={(e) => handleBoxPointerUp(e, layer)}
-                                  onDoubleClick={(e) => {
-                                    e.stopPropagation();
-                                    setFontMenuAnchor(null);
-                                    setSelectedLayerId(layer.id);
-                                    setEditingLayerId(layer.id);
-                                  }}
-                                  className={`absolute leading-[1.15] ${
-                                    isEditing ? 'cursor-text' : 'cursor-move select-none'
-                                  } ${
-                                    layer.text.includes('\n')
-                                      ? 'whitespace-pre-wrap'
-                                      : 'whitespace-nowrap'
-                                  } ${
-                                    isSelected
-                                      ? 'rounded-sm border border-violet-600 ring-1 ring-violet-400/50'
-                                      : 'border border-transparent hover:border-dashed hover:border-violet-400'
-                                  }`}
-                                  style={{
-                                    left: `${(layer.left / natW) * 100}%`,
-                                    top: `${(layer.top / natH) * 100}%`,
-                                    minWidth: `${(layer.width / natW) * 100}%`,
-                                    color: layer.fill,
-                                    opacity: layer.opacity ?? 1,
-                                    fontFamily: `"${layer.fontFamily}", sans-serif`,
-                                    fontWeight: Number(layer.fontWeight) || 400,
-                                    fontStyle: layer.fontStyle,
-                                    textAlign: layer.textAlign,
-                                    textDecoration: layer.underline ? 'underline' : 'none',
-                                    letterSpacing: `${scaledSpacing}px`,
-                                    fontSize: `${scaledFontPx}px`,
-                                  }}
-                                  title="Drag to move · Double-click to edit text inline"
-                                >
-                                  {isEditing ? (
+                            {/* Live smart center snap guidelines */}
+                            {snapGuides.cx && (
+                              <div
+                                className="pointer-events-none absolute inset-y-0 left-1/2 z-40 w-px -translate-x-1/2 border-l border-dashed border-fuchsia-500"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {snapGuides.cy && (
+                              <div
+                                className="pointer-events-none absolute inset-x-0 top-1/2 z-40 h-px -translate-y-1/2 border-t border-dashed border-fuchsia-500"
+                                aria-hidden="true"
+                              />
+                            )}
+
+                            {preview2Mode === 'composed' &&
+                              layers.map((layer) => {
+                                const isSelected = layer.id === selectedLayerId;
+                                const isEditing = layer.id === editingLayerId;
+                                const scaledFontPx = Math.max(6, layer.fontSize * scaleFactor);
+                                const scaledSpacing = (layer.letterSpacing ?? 0) * scaleFactor;
+                                const displayText = layer.uppercase
+                                  ? layer.text.toUpperCase()
+                                  : layer.text;
+
+                                return (
+                                  <div
+                                    key={layer.id}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onPointerDown={(e) => handleBoxPointerDown(e, layer)}
+                                    onPointerMove={handleBoxPointerMove}
+                                    onPointerUp={(e) => handleBoxPointerUp(e, layer)}
+                                    onDoubleClick={(e) => {
+                                      e.stopPropagation();
+                                      setFontMenuAnchor(null);
+                                      setSelectedLayerId(layer.id);
+                                      setEditingLayerId(layer.id);
+                                    }}
+                                    className={`absolute leading-[1.15] ${
+                                      isEditing ? 'cursor-text' : 'cursor-move select-none'
+                                    } ${
+                                      layer.text.includes('\n')
+                                        ? 'whitespace-pre-wrap'
+                                        : 'whitespace-nowrap'
+                                    } ${
+                                      isSelected
+                                        ? 'z-30 rounded-sm border border-violet-600 ring-1 ring-violet-400/50'
+                                        : 'z-10 border border-transparent hover:border-dashed hover:border-violet-400'
+                                    }`}
+                                    style={{
+                                      left: `${(layer.left / natW) * 100}%`,
+                                      top: `${(layer.top / natH) * 100}%`,
+                                      width: `${(layer.width / natW) * 100}%`,
+                                      color: layer.fill,
+                                      opacity: layer.opacity ?? 1,
+                                      fontFamily: `"${layer.fontFamily}", sans-serif`,
+                                      fontWeight: Number(layer.fontWeight) || 400,
+                                      fontStyle: layer.fontStyle,
+                                      textAlign: layer.textAlign,
+                                      textDecoration: layer.underline ? 'underline' : 'none',
+                                      letterSpacing: `${scaledSpacing}px`,
+                                      fontSize: `${scaledFontPx}px`,
+                                    }}
+                                    title="Drag to move · Drag handles to resize · Double-click to edit"
+                                  >
+                                    {isSelected && !isEditing && (
+                                      <>
+                                        {/* 4 corner resize handles (scale box + font size) */}
+                                        {(
+                                          [
+                                            { h: 'nw', cls: '-left-1.5 -top-1.5 cursor-nwse-resize' },
+                                            { h: 'ne', cls: '-right-1.5 -top-1.5 cursor-nesw-resize' },
+                                            { h: 'sw', cls: '-bottom-1.5 -left-1.5 cursor-nesw-resize' },
+                                            { h: 'se', cls: '-bottom-1.5 -right-1.5 cursor-nwse-resize' },
+                                          ] as const
+                                        ).map(({ h, cls }) => (
+                                          <div
+                                            key={h}
+                                            onPointerDown={(e) => handleResizePointerDown(e, layer, h)}
+                                            onPointerMove={handleResizePointerMove}
+                                            onPointerUp={handleResizePointerUp}
+                                            title="Drag corner to resize text & box"
+                                            className={`absolute z-40 h-3 w-3 rounded-full border-2 border-violet-600 bg-white shadow-sm transition-transform hover:scale-125 ${cls}`}
+                                          />
+                                        ))}
+                                        {/* Left & right side edge handles (widen/narrow box) */}
+                                        <div
+                                          onPointerDown={(e) => handleResizePointerDown(e, layer, 'w')}
+                                          onPointerMove={handleResizePointerMove}
+                                          onPointerUp={handleResizePointerUp}
+                                          title="Drag to resize box width"
+                                          className="absolute -left-1 top-1/2 z-40 h-4 w-1.5 -translate-y-1/2 cursor-ew-resize rounded-full border border-violet-600 bg-white shadow-xs transition-transform hover:scale-110"
+                                        />
+                                        <div
+                                          onPointerDown={(e) => handleResizePointerDown(e, layer, 'e')}
+                                          onPointerMove={handleResizePointerMove}
+                                          onPointerUp={handleResizePointerUp}
+                                          title="Drag to resize box width"
+                                          className="absolute -right-1 top-1/2 z-40 h-4 w-1.5 -translate-y-1/2 cursor-ew-resize rounded-full border border-violet-600 bg-white shadow-xs transition-transform hover:scale-110"
+                                        />
+                                      </>
+                                    )}
+                                    {isEditing ? (
                                     <input
                                       ref={inlineInputRef}
                                       value={layer.text}
@@ -1959,6 +2555,7 @@ export function TemplateUploadWizard({
                                 </div>
                               );
                             })}
+                          </div>
                         </div>
                       );
                     })()}
@@ -2118,110 +2715,304 @@ export function TemplateUploadWizard({
           </div>
         </div>
       )}
-      {/* Floating Font Style Suggestion Dropdown (opens ONLY on click in Editable Template) */}
-      {step === 2 && fontMenuAnchor && menuLayer && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          style={{ left: `${fontMenuAnchor.left}px`, top: `${fontMenuAnchor.top}px` }}
-          className="fixed z-[60] w-[264px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
-        >
-          <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-3 py-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-800">
-                Font style suggestions
-              </span>
-              <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-violet-700">
-                {STYLE_LABELS[menuLayer.styleKind]}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setFontMenuAnchor(null)}
-              className="rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
-              aria-label="Close suggestions"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          {menuRefCropUrl && (
-            <div className="border-b border-slate-100 bg-amber-50/40 px-3 py-2">
-              <p className="mb-1 text-[10px] font-medium text-slate-500">
-                From Reference Image:
-              </p>
-              <img
-                src={menuRefCropUrl}
-                alt="Reference text crop"
-                className="max-h-[42px] w-auto max-w-full rounded border border-slate-200/80 bg-white object-contain"
-              />
-            </div>
-          )}
-
-          <div className="max-h-[190px] overflow-y-auto p-1.5">
-            {(menuLayer.matchedFonts.length > 0
+      {/* Draggable Floating Font Style Suggestion Dropdown (opens ONLY on click in Editable Template) */}
+      {step === 2 && fontMenuAnchor && menuLayer && (() => {
+        const menuItems: Array<{
+          font: AdminFontRecord;
+          score: number;
+          reason: string;
+        }> =
+          menuFontCategory === 'suggested'
+            ? menuLayer.matchedFonts.length > 0
               ? menuLayer.matchedFonts
               : uniqueAdminFonts.slice(0, 6).map((font) => ({
                   font,
                   score: 0,
                   reason: 'Admin library font',
                 }))
-            ).map((cand) => {
-              const active = menuLayer.fontFamily === cand.font.family;
-              return (
-                <button
-                  key={cand.font.id}
-                  type="button"
-                  onClick={() => {
-                    updateLayer(menuLayer.id, {
-                      fontFamily: cand.font.family,
-                      fontWeight: cand.font.weight || '400',
-                      fontStyle: cand.font.style === 'italic' ? 'italic' : 'normal',
-                    });
-                    setFontMenuAnchor(null);
-                  }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${
-                    active
-                      ? 'bg-violet-50 text-violet-900 ring-1 ring-violet-200'
-                      : 'text-slate-800 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <p
-                      style={{ fontFamily: `"${cand.font.family}", sans-serif` }}
-                      className="truncate text-[17px] leading-tight"
-                    >
-                      {cand.font.family}
-                    </p>
-                    <p className="truncate text-[10px] text-slate-400">{cand.reason}</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {cand.score > 0 && (
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                        {cand.score}%
-                      </span>
-                    )}
-                    {active && <Check className="h-3.5 w-3.5 text-violet-600" />}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+            : uniqueAdminFonts
+                .filter((font) =>
+                  menuFontCategory === 'all'
+                    ? true
+                    : classifyFontPill(font.family) === menuFontCategory
+                )
+                .map((font) => {
+                  const matched = menuLayer.matchedFonts.find(
+                    (m) => m.font.family === font.family
+                  );
+                  return (
+                    matched ?? {
+                      font,
+                      score: 0,
+                      reason: STYLE_LABELS[classifyFontPill(font.family)],
+                    }
+                  );
+                });
 
-          <div className="border-t border-slate-100 bg-slate-50/70 px-3 py-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setSideTab('font');
-                setFontMenuAnchor(null);
-                window.setTimeout(() => fontSearchInputRef.current?.focus(), 20);
+        return (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ left: `${fontMenuAnchor.left}px`, top: `${fontMenuAnchor.top}px` }}
+            className="fixed z-[60] w-[288px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+          >
+            {/* Draggable Header Bar */}
+            <div
+              onPointerDown={(e) => {
+                if ((e.target as HTMLElement).closest('button')) return;
+                e.preventDefault();
+                menuDragRef.current = {
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  origLeft: fontMenuAnchor.left,
+                  origTop: fontMenuAnchor.top,
+                };
+                (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
               }}
-              className="w-full text-center text-[11px] font-semibold text-violet-700 hover:text-violet-900"
+              onPointerMove={(e) => {
+                const st = menuDragRef.current;
+                if (!st) return;
+                const nextLeft = Math.max(
+                  8,
+                  Math.min(window.innerWidth - 296, st.origLeft + (e.clientX - st.startX))
+                );
+                const nextTop = Math.max(
+                  8,
+                  Math.min(window.innerHeight - 64, st.origTop + (e.clientY - st.startY))
+                );
+                setFontMenuAnchor((prev) =>
+                  prev ? { ...prev, left: nextLeft, top: nextTop } : prev
+                );
+              }}
+              onPointerUp={() => {
+                menuDragRef.current = null;
+              }}
+              title="Drag to move"
+              className="flex cursor-grab select-none items-center justify-between border-b border-slate-100 bg-slate-50/90 px-3 py-2 active:cursor-grabbing"
             >
-              Browse all {uniqueAdminFonts.length} Admin fonts →
-            </button>
+              <div className="flex items-center gap-1.5">
+                <GripHorizontal className="h-3.5 w-3.5 text-slate-400" />
+                <span className="text-[11px] font-semibold text-slate-800">
+                  Font style suggestions
+                </span>
+                <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-violet-700">
+                  {STYLE_LABELS[menuLayer.styleKind]}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFontMenuAnchor(null)}
+                className="rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                aria-label="Close suggestions"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {menuRefCropUrl && (
+              <div className="border-b border-slate-100 bg-amber-50/40 px-3 py-2">
+                <p className="mb-1 text-[10px] font-medium text-slate-500">
+                  From Reference Image:
+                </p>
+                <img
+                  src={menuRefCropUrl}
+                  alt="Reference text crop"
+                  className="max-h-[42px] w-auto max-w-full rounded border border-slate-200/80 bg-white object-contain"
+                />
+                {/* Pure-Code Pixel-Overlay Font Finder (Zero AI) */}
+                <div className="mt-2 space-y-1.5">
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={finderQuery}
+                      onChange={(e) => setFinderQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleRunFontFinder(menuLayer);
+                        }
+                      }}
+                      placeholder="Type exact text shown above…"
+                      className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 focus:border-violet-400 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={finderRunning}
+                      onClick={() => void handleRunFontFinder(menuLayer)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-violet-600 px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
+                      title="Compare pixels against Admin fonts (pure code, no AI)"
+                    >
+                      {finderRunning ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <ScanSearch className="h-3 w-3" />
+                      )}
+                      Find
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-500">
+                    <label className="inline-flex cursor-pointer items-center gap-1 select-none">
+                      <input
+                        type="checkbox"
+                        checked={finderExhaustive}
+                        onChange={(e) => setFinderExhaustive(e.target.checked)}
+                        className="h-3 w-3 accent-violet-600"
+                      />
+                      <span>Scan all {uniqueAdminFonts.length} fonts</span>
+                    </label>
+                    <span className="truncate font-medium text-violet-700">
+                      {finderProgress || 'No AI · pixel match'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Category Filter Pills (All | Calligraphy | Cursive | Serif | Sans | Display) */}
+            <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-100 bg-white px-2.5 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {(
+                [
+                  { id: 'suggested', label: 'Best' },
+                  { id: 'all', label: 'All' },
+                  { id: 'calligraphy', label: 'Calligraphy' },
+                  { id: 'cursive', label: 'Cursive' },
+                  { id: 'serif', label: 'Serif' },
+                  { id: 'sans', label: 'Sans' },
+                  { id: 'display', label: 'Display' },
+                ] as const
+              ).map((pill) => {
+                const active = menuFontCategory === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setMenuFontCategory(pill.id)}
+                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold transition ${
+                      active
+                        ? 'border-violet-400 bg-violet-50 text-violet-700'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Recently Used Fonts (max 4) */}
+            {recentFonts.length > 0 && (
+              <div className="border-b border-slate-100 bg-slate-50/60 px-2.5 py-2">
+                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  Recently used
+                </p>
+                <div className="grid grid-cols-2 gap-1">
+                  {recentFonts.slice(0, 4).map((family) => {
+                    const matchedFont = adminFonts.find((f) => f.family === family);
+                    const active = menuLayer.fontFamily === family;
+                    return (
+                      <button
+                        key={family}
+                        type="button"
+                        onClick={() => {
+                          if (matchedFont?.fileUrl) {
+                            void loadRemoteFontPreview(
+                              matchedFont.family,
+                              resolveAdminFontUrl(matchedFont.fileUrl)
+                            );
+                          }
+                          recordRecentFont(family);
+                          updateLayer(menuLayer.id, {
+                            fontFamily: family,
+                            fontWeight: matchedFont?.weight || '400',
+                            fontStyle: matchedFont?.style === 'italic' ? 'italic' : 'normal',
+                          });
+                        }}
+                        className={`truncate rounded-md border px-2 py-1 text-left text-[12.5px] leading-tight transition ${
+                          active
+                            ? 'border-violet-300 bg-violet-50 text-violet-800'
+                            : 'border-slate-200 bg-white text-slate-800 hover:border-violet-300 hover:bg-violet-50/40'
+                        }`}
+                        style={{ fontFamily: `"${family}", sans-serif` }}
+                        title={family}
+                      >
+                        {family}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="max-h-[210px] overflow-y-auto p-1.5">
+              {menuItems.length === 0 ? (
+                <p className="px-2 py-4 text-center text-[11px] text-slate-400">
+                  No Admin fonts in this category.
+                </p>
+              ) : (
+                menuItems.map((cand) => {
+                  const active = menuLayer.fontFamily === cand.font.family;
+                  return (
+                    <button
+                      key={cand.font.id}
+                      type="button"
+                      onClick={() => {
+                        if (cand.font.fileUrl) {
+                          void loadRemoteFontPreview(
+                            cand.font.family,
+                            resolveAdminFontUrl(cand.font.fileUrl)
+                          );
+                        }
+                        recordRecentFont(cand.font.family);
+                        updateLayer(menuLayer.id, {
+                          fontFamily: cand.font.family,
+                          fontWeight: cand.font.weight || '400',
+                          fontStyle: cand.font.style === 'italic' ? 'italic' : 'normal',
+                        });
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${
+                        active
+                          ? 'bg-violet-50 text-violet-900 ring-1 ring-violet-200'
+                          : 'text-slate-800 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p
+                          style={{ fontFamily: `"${cand.font.family}", sans-serif` }}
+                          className="truncate text-[17px] leading-tight"
+                        >
+                          {cand.font.family}
+                        </p>
+                        <p className="truncate text-[10px] text-slate-400">{cand.reason}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {cand.score > 0 && (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                            {cand.score}%
+                          </span>
+                        )}
+                        {active && <Check className="h-3.5 w-3.5 text-violet-600" />}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="border-t border-slate-100 bg-slate-50/70 px-3 py-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSideTab('font');
+                  setFontMenuAnchor(null);
+                  window.setTimeout(() => fontSearchInputRef.current?.focus(), 20);
+                }}
+                className="w-full text-center text-[11px] font-semibold text-violet-700 hover:text-violet-900"
+              >
+                Browse all {uniqueAdminFonts.length} Admin fonts →
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

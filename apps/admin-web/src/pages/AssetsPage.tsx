@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Archive, CheckCircle2, Layers, Plus, Trash2, Upload } from 'lucide-react';
 import { apiRequest, uploadFile } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
 import { FontUploadModal } from '../components/FontUploadModal';
 import { getFontExtension, loadRemoteFontPreview } from '../utils/parseFontFile';
+import {
+  classifyFontStyle,
+  FONT_FILTER_TABS,
+  FONT_STYLE_LABELS,
+  isBestFont,
+  isPaidFont,
+  type FontFilterTab,
+  type FontStyleCategory,
+} from '../utils/fontCatalogMeta';
 
 interface FontItem {
   id: number;
@@ -27,6 +36,14 @@ interface MediaAssetItem {
   status: string;
 }
 
+const STYLE_BADGE_CLASSES: Record<FontStyleCategory, string> = {
+  calligraphy: 'bg-violet-50 text-violet-700 ring-violet-200',
+  cursive: 'bg-pink-50 text-pink-700 ring-pink-200',
+  serif: 'bg-amber-50 text-amber-800 ring-amber-200',
+  sans: 'bg-sky-50 text-sky-700 ring-sky-200',
+  display: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
+};
+
 function resolveFontPreviewUrl(fileUrl: string): string {
   if (!fileUrl) return '';
   if (/^https?:\/\//i.test(fileUrl) || fileUrl.startsWith('data:')) return fileUrl;
@@ -37,8 +54,48 @@ function resolveFontPreviewUrl(fileUrl: string): string {
   return fileUrl;
 }
 
+/** Lazy-loads FontFace only when a row enters the viewport (keeps 500+ fonts fast). */
+function LazyFontPreview({ font }: { font: FontItem }) {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      void loadRemoteFontPreview(font.family, resolveFontPreviewUrl(font.fileUrl));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          void loadRemoteFontPreview(font.family, resolveFontPreviewUrl(font.fileUrl));
+          io.disconnect();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [font.family, font.fileUrl]);
+
+  return (
+    <span
+      ref={ref}
+      className="text-lg text-slate-800"
+      style={{
+        fontFamily: `"${font.family}", sans-serif`,
+        fontWeight: Number(font.weight) || 400,
+        fontStyle: font.style === 'italic' ? 'italic' : 'normal',
+      }}
+    >
+      Aa Bb Wishy
+    </span>
+  );
+}
+
 export function AssetsPage({ globalSearch }: { globalSearch: string }) {
   const [tab, setTab] = useState<'assets' | 'fonts'>('assets');
+  const [fontFilter, setFontFilter] = useState<FontFilterTab>('all');
   const [assets, setAssets] = useState<MediaAssetItem[]>([]);
   const [fonts, setFonts] = useState<FontItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -66,13 +123,45 @@ export function AssetsPage({ globalSearch }: { globalSearch: string }) {
       ]);
       setAssets(aRes.data);
       setFonts(fRes.data);
-      for (const f of fRes.data) {
-        void loadRemoteFontPreview(f.family, resolveFontPreviewUrl(f.fileUrl));
-      }
     } finally {
       setLoading(false);
     }
   }, [globalSearch]);
+
+  // Compute style counts across all loaded fonts
+  const fontCategoryCounts = useMemo(() => {
+    const counts: Record<FontFilterTab, number> = {
+      best: 0,
+      all: fonts.length,
+      calligraphy: 0,
+      cursive: 0,
+      serif: 0,
+      sans: 0,
+      display: 0,
+    };
+    for (const f of fonts) {
+      const style = classifyFontStyle(f.family);
+      counts[style]++;
+      if (isBestFont(f.family)) counts.best++;
+    }
+    return counts;
+  }, [fonts]);
+
+  // Filtered fonts split cleanly into Organic (free/open) & Paid (commercial) rows
+  const { organicFonts, paidFonts } = useMemo(() => {
+    const filtered = fonts.filter((f) => {
+      if (fontFilter === 'all') return true;
+      if (fontFilter === 'best') return isBestFont(f.family);
+      return classifyFontStyle(f.family) === fontFilter;
+    });
+    const organic: FontItem[] = [];
+    const paid: FontItem[] = [];
+    for (const f of filtered) {
+      if (isPaidFont(f.license)) paid.push(f);
+      else organic.push(f);
+    }
+    return { organicFonts: organic, paidFonts: paid };
+  }, [fonts, fontFilter]);
 
   useEffect(() => {
     void load();
@@ -121,6 +210,78 @@ export function AssetsPage({ globalSearch }: { globalSearch: string }) {
     setToast(`Deleted font "${font.name}".`);
     await load();
   }
+
+  const renderFontRow = (f: FontItem) => {
+    const ext = getFontExtension(f.fileUrl).toUpperCase();
+    const styleCat = classifyFontStyle(f.family);
+    const paid = isPaidFont(f.license);
+    return (
+      <tr key={f.id} className="hover:bg-slate-50/60">
+        <td className="px-4 py-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-medium text-slate-900">{f.name}</span>
+            {ext && (
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                {ext}
+              </span>
+            )}
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${STYLE_BADGE_CLASSES[styleCat]}`}
+            >
+              {FONT_STYLE_LABELS[styleCat]}
+            </span>
+            {paid && (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-300">
+                Paid
+              </span>
+            )}
+          </div>
+        </td>
+        <td className="px-4 py-3">
+          <LazyFontPreview font={f} />
+        </td>
+        <td className="px-4 py-3 text-xs text-slate-600">
+          {f.family} · {f.weight} · <span className="capitalize">{f.style}</span>
+        </td>
+        <td className="px-4 py-3 text-xs text-slate-500">{f.license || '—'}</td>
+        <td className="px-4 py-3">
+          <StatusBadge status={f.status} />
+        </td>
+        <td className="px-4 py-3 text-right">
+          <div className="inline-flex gap-1">
+            {f.status !== 'published' && (
+              <button
+                type="button"
+                onClick={() => void toggleStatus('fonts', f.id, 'published')}
+                title="Publish"
+                className="rounded p-1.5 text-emerald-600 hover:bg-emerald-50"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+              </button>
+            )}
+            {f.status !== 'archived' && (
+              <button
+                type="button"
+                onClick={() => void toggleStatus('fonts', f.id, 'archived')}
+                title="Archive"
+                className="rounded p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <Archive className="h-4 w-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleDeleteFont(f)}
+              title="Delete font"
+              className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        </td>
+      </tr>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -207,6 +368,52 @@ export function AssetsPage({ globalSearch }: { globalSearch: string }) {
         </div>
       </div>
 
+      {/* Font Style Category Pills (Best, All, Calligraphy, Cursive, Serif, Sans, Display) */}
+      {tab === 'fonts' && (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs"
+          role="tablist"
+          aria-label="Font style categories"
+        >
+          {FONT_FILTER_TABS.map((item) => {
+            const active = fontFilter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFontFilter(item.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'border-violet-400 bg-violet-50 text-violet-700 shadow-xs'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                }`}
+              >
+                <span>{item.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                    active ? 'bg-violet-100 text-violet-700' : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {fontCategoryCounts[item.id]}
+                </span>
+              </button>
+            );
+          })}
+          <div className="ml-auto flex items-center gap-3 text-[11px] font-medium text-slate-500">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              Organic ({organicFonts.length})
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-amber-500" />
+              Paid ({paidFonts.length})
+            </span>
+          </div>
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
@@ -272,82 +479,75 @@ export function AssetsPage({ globalSearch }: { globalSearch: string }) {
                   </tr>
                 ))
               )
-            ) : fonts.length === 0 ? (
+            ) : organicFonts.length === 0 && paidFonts.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center text-xs text-slate-400">
-                  No fonts uploaded yet. Use <strong>Single Upload</strong> or{' '}
+                  No fonts match this category yet. Use <strong>Single Upload</strong> or{' '}
                   <strong>Bulk Upload</strong> to add fonts.
                 </td>
               </tr>
             ) : (
-              fonts.map((f) => {
-                const ext = getFontExtension(f.fileUrl).toUpperCase();
-                return (
-                  <tr key={f.id} className="hover:bg-slate-50/60">
-                    <td className="px-4 py-3">
+              <>
+                {/* Section 1: Organic / Free Fonts */}
+                <tr className="bg-emerald-50/60">
+                  <td colSpan={6} className="px-4 py-2">
+                    <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium text-slate-900">{f.name}</span>
-                        {ext && (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                            {ext}
-                          </span>
-                        )}
+                        <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                        <span className="text-xs font-bold uppercase tracking-wider text-emerald-900">
+                          Organic Fonts
+                        </span>
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                          {organicFonts.length}
+                        </span>
                       </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className="text-lg text-slate-800"
-                        style={{
-                          fontFamily: `"${f.family}", sans-serif`,
-                          fontWeight: Number(f.weight) || 400,
-                          fontStyle: f.style === 'italic' ? 'italic' : 'normal',
-                        }}
-                      >
-                        Aa Bb Wishy
+                      <span className="text-[11px] font-medium text-emerald-700/80">
+                        Free &amp; open-source (SIL OFL / Apache / Google Fonts)
                       </span>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
-                      {f.family} · {f.weight} · <span className="capitalize">{f.style}</span>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-500">{f.license || '—'}</td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={f.status} />
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex gap-1">
-                        {f.status !== 'published' && (
-                          <button
-                            type="button"
-                            onClick={() => void toggleStatus('fonts', f.id, 'published')}
-                            title="Publish"
-                            className="rounded p-1.5 text-emerald-600 hover:bg-emerald-50"
-                          >
-                            <CheckCircle2 className="h-4 w-4" />
-                          </button>
-                        )}
-                        {f.status !== 'archived' && (
-                          <button
-                            type="button"
-                            onClick={() => void toggleStatus('fonts', f.id, 'archived')}
-                            title="Archive"
-                            className="rounded p-1.5 text-slate-400 hover:bg-slate-100"
-                          >
-                            <Archive className="h-4 w-4" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteFont(f)}
-                          title="Delete font"
-                          className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
+                    </div>
+                  </td>
+                </tr>
+                {organicFonts.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-5 text-center text-xs text-slate-400">
+                      No organic fonts in this category.
                     </td>
                   </tr>
-                );
-              })
+                ) : (
+                  organicFonts.map(renderFontRow)
+                )}
+
+                {/* Section 2: Paid / Commercial Fonts */}
+                <tr className="border-t-2 border-amber-200 bg-amber-50/70">
+                  <td colSpan={6} className="px-4 py-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-amber-500" />
+                        <span className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                          Paid Fonts
+                        </span>
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          {paidFonts.length}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-medium text-amber-800/80">
+                        Commercial / proprietary licensed fonts
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+                {paidFonts.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-5 text-center text-xs text-slate-400">
+                      No paid fonts uploaded yet. Upload commercial fonts via{' '}
+                      <strong>Single Upload</strong> or <strong>Bulk Upload</strong> with a paid
+                      license label (e.g. &ldquo;Commercial License&rdquo; or &ldquo;Paid&rdquo;).
+                    </td>
+                  </tr>
+                ) : (
+                  paidFonts.map(renderFontRow)
+                )}
+              </>
             )}
           </tbody>
         </table>

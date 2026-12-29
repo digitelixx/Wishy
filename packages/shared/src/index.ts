@@ -5,3 +5,5 @@ export const DEFAULT_PORTS = {
   ADMIN_WEB: 5173,
   API: 8787,
 } as const;
+
+export * from './catalog.js';

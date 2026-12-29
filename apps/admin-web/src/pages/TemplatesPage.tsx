@@ -13,6 +13,9 @@ interface TemplateItem {
   description: string;
   categoryId: number | null;
   categoryName: string | null;
+  superCategoryId?: number | null;
+  superCategoryName?: string | null;
+  section?: string | null;
   previewUrl: string | null;
   originalAssetUrl: string | null;
   designJson: string;
@@ -27,10 +30,28 @@ interface TemplateItem {
   currentVersion: number;
 }
 
+interface SuperCategoryOption {
+  id: number;
+  name: string;
+  section: 'greetings' | 'invitations' | 'wishes' | 'business';
+}
+
 interface CategoryOption {
   id: number;
   name: string;
+  superCategoryId: number | null;
+  section: string | null;
 }
+
+const SUPER_CATEGORY_SECTIONS: Array<{
+  value: 'greetings' | 'invitations' | 'wishes' | 'business';
+  label: string;
+}> = [
+  { value: 'greetings', label: 'Greetings' },
+  { value: 'invitations', label: 'Invitations' },
+  { value: 'wishes', label: 'Wishes' },
+  { value: 'business', label: 'Business' },
+];
 
 interface TemplateVersion {
   id: number;
@@ -80,9 +101,12 @@ const DEFAULT_DESIGN_JSON = JSON.stringify(
 export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
   const { showToast } = useToast();
   const [items, setItems] = useState<TemplateItem[]>([]);
+  const [superCategories, setSuperCategories] = useState<SuperCategoryOption[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [statusFilter, setStatusFilter] = useState('all');
   const [tierFilter, setTierFilter] = useState('all');
+  const [sectionFilter, setSectionFilter] = useState('all');
+  const [superCategoryFilter, setSuperCategoryFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -128,21 +152,25 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
       const params = new URLSearchParams({ limit: '50' });
       if (statusFilter !== 'all') params.set('status', statusFilter);
       if (tierFilter !== 'all') params.set('tier', tierFilter);
+      if (sectionFilter !== 'all') params.set('section', sectionFilter);
+      if (superCategoryFilter !== 'all') params.set('superCategoryId', superCategoryFilter);
       if (categoryFilter !== 'all') params.set('categoryId', categoryFilter);
       if (globalSearch) params.set('search', globalSearch);
 
-      const [tplRes, catRes] = await Promise.all([
+      const [tplRes, superRes, catRes] = await Promise.all([
         apiRequest<TemplateItem[]>(`/api/admin/templates?${params}`),
-        apiRequest<CategoryOption[]>('/api/admin/categories?limit=100'),
+        apiRequest<SuperCategoryOption[]>('/api/admin/super-categories?limit=500'),
+        apiRequest<CategoryOption[]>('/api/admin/categories?limit=500'),
       ]);
       setItems(tplRes.data);
+      setSuperCategories(superRes.data);
       setCategories(catRes.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load templates');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, tierFilter, categoryFilter, globalSearch]);
+  }, [statusFilter, tierFilter, sectionFilter, superCategoryFilter, categoryFilter, globalSearch]);
 
   useEffect(() => {
     void load();
@@ -429,16 +457,62 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
             <option value="premium">Premium</option>
           </select>
           <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            value={sectionFilter}
+            onChange={(e) => {
+              setSectionFilter(e.target.value);
+              setSuperCategoryFilter('all');
+              setCategoryFilter('all');
+            }}
+            aria-label="Filter by super category"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
+          >
+            <option value="all">All Super Categories</option>
+            {SUPER_CATEGORY_SECTIONS.map((sec) => (
+              <option key={sec.value} value={sec.value}>
+                {sec.label}
+              </option>
+            ))}
+          </select>
+          <select
+            value={superCategoryFilter}
+            onChange={(e) => {
+              setSuperCategoryFilter(e.target.value);
+              setCategoryFilter('all');
+            }}
+            aria-label="Filter by category"
             className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
           >
             <option value="all">All Categories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={String(c.id)}>
-                {c.name}
-              </option>
-            ))}
+            {superCategories
+              .filter((sc) => sectionFilter === 'all' || sc.section === sectionFilter)
+              .map((sc) => (
+                <option key={sc.id} value={String(sc.id)}>
+                  {sc.name}
+                </option>
+              ))}
+          </select>
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            aria-label="Filter by sub-category"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
+          >
+            <option value="all">All Sub-Categories</option>
+            {categories
+              .filter((c) => {
+                if (superCategoryFilter !== 'all') {
+                  return String(c.superCategoryId ?? '') === superCategoryFilter;
+                }
+                if (sectionFilter !== 'all') {
+                  return c.section === sectionFilter;
+                }
+                return true;
+              })
+              .map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.name}
+                </option>
+              ))}
           </select>
         </div>
 
@@ -509,7 +583,27 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-slate-600">
-                    {tpl.categoryName ?? 'Uncategorized'}
+                    {tpl.categoryName ? (
+                      <div className="space-y-0.5">
+                        <div className="text-sm font-medium text-slate-800">
+                          {tpl.categoryName}
+                        </div>
+                        {(tpl.section || tpl.superCategoryName) && (
+                          <div className="text-[11px] text-slate-400">
+                            {[
+                              tpl.section
+                                ? tpl.section.charAt(0).toUpperCase() + tpl.section.slice(1)
+                                : null,
+                              tpl.superCategoryName,
+                            ]
+                              .filter(Boolean)
+                              .join(' › ')}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      'Uncategorized'
+                    )}
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-600">
                     {tpl.width} × {tpl.height}
