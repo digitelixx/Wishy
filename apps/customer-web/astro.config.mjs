@@ -7,6 +7,7 @@ export default defineConfig({
     port: 4321,
   },
   vite: {
+    envDir: '../../',
     optimizeDeps: {
       include: ['fabric', 'lucide-react'],
     },
