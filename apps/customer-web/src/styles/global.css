@@ -318,6 +318,199 @@
   animation: ornament-glow 2.4s ease-in-out infinite;
 }
 
+@keyframes tab-flame {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1) rotate(0deg);
+  }
+  30% {
+    transform: scaleY(1.12) scaleX(0.94) rotate(-2deg);
+  }
+  65% {
+    transform: scaleY(0.93) scaleX(1.05) rotate(2deg);
+  }
+}
+
+@keyframes tab-ember {
+  0% {
+    transform: translateY(2px) scale(0.8);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(-14px) scale(0.35);
+    opacity: 0;
+  }
+}
+
+@keyframes tab-bar-pulse {
+  0%, 100% {
+    transform: scaleY(0.86);
+  }
+  50% {
+    transform: scaleY(1.12);
+  }
+}
+
+@keyframes tab-shimmer {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  45%, 100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+@keyframes tab-card-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tab-fan-left {
+  0%, 100% {
+    transform: rotate(-13deg) translateX(0px);
+  }
+  50% {
+    transform: rotate(-19deg) translateX(-4px) translateY(-1px);
+  }
+}
+
+@keyframes tab-fan-right {
+  0%, 100% {
+    transform: rotate(13deg) translateX(0px);
+  }
+  50% {
+    transform: rotate(19deg) translateX(4px) translateY(-1px);
+  }
+}
+
+@keyframes tab-invite-slide {
+  0%, 100% {
+    transform: translateY(1px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes tab-heart-beat {
+  0%, 100% {
+    transform: scale(1);
+  }
+  20% {
+    transform: scale(1.18);
+  }
+  35% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes tab-cloud-drift {
+  0%, 100% {
+    transform: translateX(-2px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes tab-seal-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.92;
+  }
+}
+
+.animate-tab-flame {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: tab-flame 1.9s ease-in-out infinite;
+}
+
+.animate-tab-ember {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tab-ember 2.4s ease-out infinite;
+}
+
+.animate-tab-ember-delay {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tab-ember 2.4s ease-out 1.1s infinite;
+}
+
+.animate-tab-bar-1 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: tab-bar-pulse 2.2s ease-in-out infinite;
+}
+
+.animate-tab-bar-2 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: tab-bar-pulse 2.2s ease-in-out 0.35s infinite;
+}
+
+.animate-tab-bar-3 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: tab-bar-pulse 2.2s ease-in-out 0.7s infinite;
+}
+
+.animate-tab-shimmer {
+  animation: tab-shimmer 3.8s ease-in-out infinite;
+}
+
+.animate-tab-card-enter {
+  animation: tab-card-enter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-tab-fan-left {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: tab-fan-left 3.6s ease-in-out infinite;
+}
+
+.animate-tab-fan-right {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: tab-fan-right 3.6s ease-in-out infinite;
+}
+
+.animate-tab-invite-slide {
+  animation: tab-invite-slide 3.2s ease-in-out infinite;
+}
+
+.animate-tab-heart-beat {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tab-heart-beat 2.2s ease-in-out infinite;
+}
+
+.animate-tab-cloud-drift {
+  animation: tab-cloud-drift 4.2s ease-in-out infinite;
+}
+
+.animate-tab-seal-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tab-seal-pulse 2.6s ease-in-out infinite;
+}
+
 .animate-countdown-ring {
   animation: countdown-ring 2.6s ease-out infinite;
 }
@@ -341,7 +534,21 @@
   .animate-snow-drift-2,
   .animate-snow-drift-3,
   .animate-ornament-glow,
-  .animate-countdown-ring {
+  .animate-countdown-ring,
+  .animate-tab-flame,
+  .animate-tab-ember,
+  .animate-tab-ember-delay,
+  .animate-tab-bar-1,
+  .animate-tab-bar-2,
+  .animate-tab-bar-3,
+  .animate-tab-shimmer,
+  .animate-tab-card-enter,
+  .animate-tab-fan-left,
+  .animate-tab-fan-right,
+  .animate-tab-invite-slide,
+  .animate-tab-heart-beat,
+  .animate-tab-cloud-drift,
+  .animate-tab-seal-pulse {
     animation: none;
     opacity: 1;
     transform: none;

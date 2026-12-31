@@ -3,7 +3,11 @@ import { Archive, CheckCircle2, Copy, Edit2, FileText, History, Image as ImageIc
 import { apiRequest, ApiError, uploadFile } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
-import { TemplateUploadWizard } from '../components/TemplateUploadWizard';
+import {
+  TemplateUploadWizard,
+  type EditableTemplateInput,
+} from '../components/TemplateUploadWizard';
+import { isWizardOpenFlagSet, setWizardOpenFlag } from '../utils/wizardDraftStore';
 import { autoAnalyzeTemplateImage } from '../utils/autoAnalyzeTemplate';
 
 interface TemplateItem {
@@ -47,11 +51,11 @@ const SUPER_CATEGORY_SECTIONS: Array<{
   value: 'greetings' | 'invitations' | 'wishes' | 'business';
   label: string;
 }> = [
-  { value: 'greetings', label: 'Greetings' },
-  { value: 'invitations', label: 'Invitations' },
-  { value: 'wishes', label: 'Wishes' },
-  { value: 'business', label: 'Business' },
-];
+    { value: 'greetings', label: 'Greetings' },
+    { value: 'invitations', label: 'Invitations' },
+    { value: 'wishes', label: 'Wishes' },
+    { value: 'business', label: 'Business' },
+  ];
 
 interface TemplateVersion {
   id: number;
@@ -98,6 +102,29 @@ const DEFAULT_DESIGN_JSON = JSON.stringify(
   2
 );
 
+function getTemplateDesignCode(tpl: TemplateItem): string {
+  try {
+    const parsed = JSON.parse(tpl.designJson) as { designCode?: unknown; designName?: unknown };
+    if (typeof parsed.designCode === 'string' && parsed.designCode.trim()) {
+      return parsed.designCode.trim();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+function generateUniqueDesignCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  let code = '';
+  for (let i = 0; i < bytes.length; i++) {
+    code += alphabet[bytes[i]! % alphabet.length];
+  }
+  return `WD-${code}`;
+}
+
 export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
   const { showToast } = useToast();
   const [items, setItems] = useState<TemplateItem[]>([]);
@@ -111,13 +138,18 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState<boolean>(() => isWizardOpenFlagSet());
+  const [editingWizardGroup, setEditingWizardGroup] = useState<{
+    templates: EditableTemplateInput[];
+    activeId: number;
+  } | null>(null);
   const [editing, setEditing] = useState<TemplateItem | null>(null);
   const [versionsModal, setVersionsModal] = useState<{
     title: string;
     versions: TemplateVersion[];
   } | null>(null);
 
+  const [designCode, setDesignCode] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState<string>('');
@@ -176,33 +208,81 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
     void load();
   }, [load]);
 
+  // Honor deep-link handoff from Categories page ("+ Create blank" or card pencil Edit)
+  useEffect(() => {
+    try {
+      const openCreateFlag = window.sessionStorage.getItem('wishy_open_create_wizard');
+      if (openCreateFlag === '1') {
+        window.sessionStorage.removeItem('wishy_open_create_wizard');
+        setWizardOpenFlag(true);
+        setWizardOpen(true);
+        return;
+      }
+      const pendingIdRaw = window.sessionStorage.getItem('wishy_open_edit_template_id');
+      const pendingCatRaw = window.sessionStorage.getItem('wishy_open_edit_category_id');
+      if (!pendingIdRaw) return;
+      const pendingId = Number(pendingIdRaw);
+      window.sessionStorage.removeItem('wishy_open_edit_template_id');
+      window.sessionStorage.removeItem('wishy_open_edit_category_id');
+      if (!Number.isFinite(pendingId) || pendingId <= 0) return;
+
+      void (async () => {
+        try {
+          let target: TemplateItem | null = null;
+          // Fast path: fetch joined list for that category (~10 rows, includes all category/bg fields)
+          if (pendingCatRaw && Number(pendingCatRaw) > 0) {
+            const listRes = await apiRequest<TemplateItem[]>(
+              `/api/admin/templates?categoryId=${Number(pendingCatRaw)}&limit=200`
+            );
+            target = listRes.data.find((t) => t.id === pendingId) ?? null;
+          }
+          // Fallback: unpack { template, versions } from GET /api/admin/templates/:id
+          if (!target) {
+            const res = await apiRequest<{ template?: TemplateItem } & Partial<TemplateItem>>(
+              `/api/admin/templates/${pendingId}`
+            );
+            const raw = res?.data?.template ?? (res?.data as TemplateItem | undefined);
+            if (raw && typeof raw.id === 'number') target = raw;
+          }
+          if (target) {
+            window.history.pushState({ wishyEditOpen: true }, '');
+            setEditingWizardGroup({ templates: [target], activeId: target.id });
+          }
+        } catch {
+          // ignore if template missing
+        }
+      })();
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   function openCreate() {
     setError(null);
+    setWizardOpenFlag(true);
     setWizardOpen(true);
   }
 
   function openEdit(tpl: TemplateItem) {
-    setEditing(tpl);
-    setTitle(tpl.title);
-    setDescription(tpl.description ?? '');
-    setCategoryId(tpl.categoryId ? String(tpl.categoryId) : '');
-    setPreviewUrl(tpl.previewUrl ?? '');
-    setOriginalAssetUrl(tpl.originalAssetUrl ?? '');
-    const srcName = (tpl.originalAssetUrl ?? tpl.previewUrl ?? '').split('/').pop() ?? '';
-    setUploadedFileName(srcName);
-    setUploadedFileSize(0);
-    setUploadedFileType(srcName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : '');
-    setDesignJson(tpl.designJson);
-    setHtmlContent(tpl.htmlContent ?? '');
-    setCssContent(tpl.cssContent ?? '');
-    setWidth(tpl.width);
-    setHeight(tpl.height);
-    setTier(tpl.tier);
-    setPriceDollars((tpl.priceCents / 100).toFixed(2));
-    setStatus(tpl.status);
+    const code = getTemplateDesignCode(tpl);
+    const group = code
+      ? items.filter((item) => getTemplateDesignCode(item) === code)
+      : [tpl];
     setError(null);
-    setModalOpen(true);
+    window.history.pushState({ wishyEditOpen: true }, '');
+    setEditingWizardGroup({
+      templates: group.length > 0 ? group : [tpl],
+      activeId: tpl.id,
+    });
   }
+
+  useEffect(() => {
+    const onPopState = () => {
+      setEditingWizardGroup(null);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   async function processTemplateFile(file: File) {
     const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
@@ -341,6 +421,7 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
       let finalDesignJson = designJson;
       try {
         const parsed = JSON.parse(designJson) as Record<string, unknown>;
+        parsed.designCode = designCode.trim() || generateUniqueDesignCode();
         if (autoPrimarySuper) parsed.primarySuperCategory = autoPrimarySuper;
         if (autoPrimarySub) parsed.primarySubCategory = autoPrimarySub;
         parsed.extraCategories = autoExtraCategories;
@@ -407,7 +488,7 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
     await load();
   }
 
-  async function handleStatus(id: number, nextStatus: 'published' | 'archived') {
+  async function handleStatus(id: number, nextStatus: 'published' | 'draft' | 'archived') {
     if (
       nextStatus === 'archived' &&
       !window.confirm('Archive this template? It will be hidden from customers.')
@@ -429,97 +510,181 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
     setVersionsModal({ title: tpl.title, versions: res.data });
   }
 
+  const activeFilterCount =
+    (sectionFilter !== 'all' ? 1 : 0) +
+    (superCategoryFilter !== 'all' ? 1 : 0) +
+    (categoryFilter !== 'all' ? 1 : 0) +
+    (statusFilter !== 'all' ? 1 : 0) +
+    (tierFilter !== 'all' ? 1 : 0);
+
+  const filterSelectCls = (active: boolean) =>
+    active
+      ? 'border-indigo-500 bg-indigo-50 text-indigo-800 font-semibold ring-1 ring-indigo-200 hover:border-indigo-600'
+      : 'border-slate-200 bg-white text-slate-800 font-medium hover:border-slate-300';
+
+  const clearAllFilters = () => {
+    setSectionFilter('all');
+    setSuperCategoryFilter('all');
+    setCategoryFilter('all');
+    setStatusFilter('all');
+    setTierFilter('all');
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          {(['all', 'published', 'draft', 'archived'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setStatusFilter(s)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${
-                statusFilter === s
-                  ? 'bg-indigo-600 text-white'
-                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-              }`}
+          <div className="relative shrink-0">
+            <select
+              value={sectionFilter}
+              onChange={(e) => {
+                setSectionFilter(e.target.value);
+                setSuperCategoryFilter('all');
+                setCategoryFilter('all');
+              }}
+              aria-label="Filter by super category"
+              className={`w-[175px] truncate rounded-lg border px-3 py-2 text-xs shadow-2xs transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 ${filterSelectCls(
+                sectionFilter !== 'all'
+              )}`}
             >
-              {s}
+              <option value="all">All Super Categories</option>
+              {SUPER_CATEGORY_SECTIONS.map((sec) => (
+                <option key={sec.value} value={sec.value}>
+                  {sec.label}
+                </option>
+              ))}
+            </select>
+            {sectionFilter !== 'all' && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-indigo-600"
+              />
+            )}
+          </div>
+
+          <div className="relative shrink-0">
+            <select
+              value={superCategoryFilter}
+              onChange={(e) => {
+                setSuperCategoryFilter(e.target.value);
+                setCategoryFilter('all');
+              }}
+              aria-label="Filter by category"
+              className={`w-[175px] truncate rounded-lg border px-3 py-2 text-xs shadow-2xs transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 ${filterSelectCls(
+                superCategoryFilter !== 'all'
+              )}`}
+            >
+              <option value="all">All Categories</option>
+              {superCategories
+                .filter((sc) => sectionFilter === 'all' || sc.section === sectionFilter)
+                .map((sc) => (
+                  <option key={sc.id} value={String(sc.id)}>
+                    {sc.name}
+                  </option>
+                ))}
+            </select>
+            {superCategoryFilter !== 'all' && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-indigo-600"
+              />
+            )}
+          </div>
+
+          <div className="relative shrink-0">
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              aria-label="Filter by sub-category"
+              className={`w-[185px] truncate rounded-lg border px-3 py-2 text-xs shadow-2xs transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 ${filterSelectCls(
+                categoryFilter !== 'all'
+              )}`}
+            >
+              <option value="all">All Sub-Categories</option>
+              {categories
+                .filter((c) => {
+                  if (superCategoryFilter !== 'all') {
+                    return String(c.superCategoryId ?? '') === superCategoryFilter;
+                  }
+                  if (sectionFilter !== 'all') {
+                    return c.section === sectionFilter;
+                  }
+                  return true;
+                })
+                .map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+            {categoryFilter !== 'all' && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-indigo-600"
+              />
+            )}
+          </div>
+
+          <div className="relative shrink-0">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter by status"
+              className={`w-[140px] truncate rounded-lg border px-3 py-2 text-xs shadow-2xs transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 ${filterSelectCls(
+                statusFilter !== 'all'
+              )}`}
+            >
+              <option value="all">All Status</option>
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
+              <option value="archived">Archived</option>
+            </select>
+            {statusFilter !== 'all' && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-indigo-600"
+              />
+            )}
+          </div>
+
+          <div className="relative shrink-0">
+            <select
+              value={tierFilter}
+              onChange={(e) => setTierFilter(e.target.value)}
+              aria-label="Filter by tier"
+              className={`w-[125px] truncate rounded-lg border px-3 py-2 text-xs shadow-2xs transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 ${filterSelectCls(
+                tierFilter !== 'all'
+              )}`}
+            >
+              <option value="all">All Tiers</option>
+              <option value="free">Free</option>
+              <option value="premium">Premium</option>
+            </select>
+            {tierFilter !== 'all' && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-indigo-600"
+              />
+            )}
+          </div>
+
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-xs font-semibold text-indigo-700 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+              title="Clear all active filters"
+            >
+              <X className="h-3.5 w-3.5" />
+              Clear ({activeFilterCount})
             </button>
-          ))}
-          <select
-            value={tierFilter}
-            onChange={(e) => setTierFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
-          >
-            <option value="all">All Tiers</option>
-            <option value="free">Free</option>
-            <option value="premium">Premium</option>
-          </select>
-          <select
-            value={sectionFilter}
-            onChange={(e) => {
-              setSectionFilter(e.target.value);
-              setSuperCategoryFilter('all');
-              setCategoryFilter('all');
-            }}
-            aria-label="Filter by super category"
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
-          >
-            <option value="all">All Super Categories</option>
-            {SUPER_CATEGORY_SECTIONS.map((sec) => (
-              <option key={sec.value} value={sec.value}>
-                {sec.label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={superCategoryFilter}
-            onChange={(e) => {
-              setSuperCategoryFilter(e.target.value);
-              setCategoryFilter('all');
-            }}
-            aria-label="Filter by category"
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
-          >
-            <option value="all">All Categories</option>
-            {superCategories
-              .filter((sc) => sectionFilter === 'all' || sc.section === sectionFilter)
-              .map((sc) => (
-                <option key={sc.id} value={String(sc.id)}>
-                  {sc.name}
-                </option>
-              ))}
-          </select>
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            aria-label="Filter by sub-category"
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
-          >
-            <option value="all">All Sub-Categories</option>
-            {categories
-              .filter((c) => {
-                if (superCategoryFilter !== 'all') {
-                  return String(c.superCategoryId ?? '') === superCategoryFilter;
-                }
-                if (sectionFilter !== 'all') {
-                  return c.section === sectionFilter;
-                }
-                return true;
-              })
-              .map((c) => (
-                <option key={c.id} value={String(c.id)}>
-                  {c.name}
-                </option>
-              ))}
-          </select>
+          )}
         </div>
 
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-700"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-700"
         >
           <Plus className="h-4 w-4" />
           Upload Template
@@ -536,11 +701,11 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
             <tr>
-              <th className="px-4 py-3">Template</th>
+              <th className="px-4 py-3">Template Name</th>
+              <th className="px-4 py-3">Design Code</th>
               <th className="px-4 py-3">Category</th>
               <th className="px-4 py-3">Dimensions</th>
               <th className="px-4 py-3">Tier / Price</th>
-              <th className="px-4 py-3">Version</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
@@ -559,121 +724,157 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
                 </td>
               </tr>
             ) : (
-              items.map((tpl) => (
-                <tr key={tpl.id} className="hover:bg-slate-50/60">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      {tpl.previewUrl ? (
-                        <img
-                          src={tpl.previewUrl}
-                          alt={tpl.title}
-                          className="h-10 w-10 rounded-lg border border-slate-200 object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 text-[10px] text-slate-400">
-                          No img
-                        </div>
-                      )}
-                      <div>
-                        <div className="font-medium text-slate-900">{tpl.title}</div>
-                        <div className="text-xs text-slate-500">
-                          {tpl.downloadsCount} downloads
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">
-                    {tpl.categoryName ? (
-                      <div className="space-y-0.5">
-                        <div className="text-sm font-medium text-slate-800">
-                          {tpl.categoryName}
-                        </div>
-                        {(tpl.section || tpl.superCategoryName) && (
-                          <div className="text-[11px] text-slate-400">
-                            {[
-                              tpl.section
-                                ? tpl.section.charAt(0).toUpperCase() + tpl.section.slice(1)
-                                : null,
-                              tpl.superCategoryName,
-                            ]
-                              .filter(Boolean)
-                              .join(' › ')}
+              items.map((tpl) => {
+                const tplDesignCode = getTemplateDesignCode(tpl);
+                return (
+                  <tr key={tpl.id} className="hover:bg-slate-50/60">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        {tpl.previewUrl ? (
+                          <img
+                            src={tpl.previewUrl}
+                            alt={tpl.title}
+                            className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 text-[10px] text-slate-400">
+                            No img
                           </div>
                         )}
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-slate-900">
+                            {tpl.title}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {tpl.downloadsCount} downloads
+                          </div>
+                        </div>
                       </div>
-                    ) : (
-                      'Uncategorized'
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
-                    {tpl.width} × {tpl.height}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <StatusBadge status={tpl.tier} />
-                      {tpl.tier === 'premium' && (
-                        <span className="text-xs font-medium text-slate-700">
-                          ${(tpl.priceCents / 100).toFixed(2)}
+                    </td>
+                    <td className="px-4 py-3">
+                      {tplDesignCode ? (
+                        <span className="inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-indigo-800">
+                          {tplDesignCode}
                         </span>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
                       )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-500">
-                    v{tpl.currentVersion}
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusBadge status={tpl.status} />
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(tpl)}
-                        className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                        title="Edit"
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {tpl.categoryName ? (
+                        <div className="space-y-0.5">
+                          <div className="text-sm font-medium text-slate-800">
+                            {tpl.categoryName}
+                          </div>
+                          {(tpl.section || tpl.superCategoryName) && (
+                            <div className="text-[11px] text-slate-400">
+                              {[
+                                tpl.section
+                                  ? tpl.section.charAt(0).toUpperCase() + tpl.section.slice(1)
+                                  : null,
+                                tpl.superCategoryName,
+                              ]
+                                .filter(Boolean)
+                                .join(' › ')}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        'Uncategorized'
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">
+                      {tpl.width} × {tpl.height}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={tpl.tier} />
+                        {tpl.tier === 'premium' && (
+                          <span className="text-xs font-medium text-slate-700">
+                            ${(tpl.priceCents / 100).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <select
+                        value={tpl.status}
+                        onChange={(e) =>
+                          void handleStatus(
+                            tpl.id,
+                            e.target.value as 'published' | 'draft' | 'archived'
+                          )
+                        }
+                        aria-label={`Change status for ${tpl.title}`}
+                        className={`w-[116px] cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-indigo-100 ${tpl.status === 'published'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : tpl.status === 'draft'
+                            ? 'border-amber-200 bg-amber-50 text-amber-700'
+                            : 'border-slate-200 bg-slate-100 text-slate-600'
+                          }`}
                       >
-                        <Edit2 className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void openVersions(tpl)}
-                        className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                        title="Version History"
-                      >
-                        <History className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDuplicate(tpl.id)}
-                        className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                        title="Duplicate"
-                      >
-                        <Copy className="h-4 w-4" />
-                      </button>
-                      {tpl.status !== 'published' && (
+                        <option value="published" className="bg-white text-slate-800">
+                          Published
+                        </option>
+                        <option value="draft" className="bg-white text-slate-800">
+                          Draft
+                        </option>
+                        <option value="archived" className="bg-white text-slate-800">
+                          Archived
+                        </option>
+                      </select>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => void handleStatus(tpl.id, 'published')}
-                          className="rounded p-1.5 text-emerald-600 hover:bg-emerald-50"
-                          title="Publish"
+                          onClick={() => openEdit(tpl)}
+                          className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                          title="Edit"
                         >
-                          <CheckCircle2 className="h-4 w-4" />
+                          <Edit2 className="h-4 w-4" />
                         </button>
-                      )}
-                      {tpl.status !== 'archived' && (
                         <button
                           type="button"
-                          onClick={() => void handleStatus(tpl.id, 'archived')}
-                          className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                          title="Archive"
+                          onClick={() => void openVersions(tpl)}
+                          className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                          title="Version History"
                         >
-                          <Archive className="h-4 w-4" />
+                          <History className="h-4 w-4" />
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))
+                        <button
+                          type="button"
+                          onClick={() => void handleDuplicate(tpl.id)}
+                          className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                          title="Duplicate"
+                        >
+                          <Copy className="h-4 w-4" />
+                        </button>
+                        {tpl.status !== 'published' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleStatus(tpl.id, 'published')}
+                            className="rounded p-1.5 text-emerald-600 hover:bg-emerald-50"
+                            title="Publish"
+                          >
+                            <CheckCircle2 className="h-4 w-4" />
+                          </button>
+                        )}
+                        {tpl.status !== 'archived' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleStatus(tpl.id, 'archived')}
+                            className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                            title="Archive"
+                          >
+                            <Archive className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
@@ -681,8 +882,31 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
 
       {wizardOpen && (
         <TemplateUploadWizard
+          superCategories={superCategories}
           categories={categories}
-          onClose={() => setWizardOpen(false)}
+          onClose={() => {
+            setWizardOpenFlag(false);
+            setWizardOpen(false);
+          }}
+          onSaved={async (msg) => {
+            showToast(msg);
+            await load();
+          }}
+        />
+      )}
+
+      {editingWizardGroup && (
+        <TemplateUploadWizard
+          superCategories={superCategories}
+          categories={categories}
+          initialTemplates={editingWizardGroup.templates}
+          initialActiveTemplateId={editingWizardGroup.activeId}
+          onClose={() => {
+            setEditingWizardGroup(null);
+            if ((window.history.state as { wishyEditOpen?: boolean } | null)?.wishyEditOpen) {
+              window.history.back();
+            }
+          }}
           onSaved={async (msg) => {
             showToast(msg);
             await load();
@@ -728,13 +952,24 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700">
-                    Title
+                    Design Code <span className="font-normal text-slate-400">(Auto-generated unique ID)</span>
+                  </label>
+                  <input
+                    readOnly
+                    value={designCode || 'Will auto-generate on save'}
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-bold tracking-wider text-indigo-800 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Template Name <span className="font-normal text-slate-400">(What it says)</span>
                   </label>
                   <input
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g. Royal Wedding Invite"
+                    placeholder="e.g. Welcome to our New Home"
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
@@ -802,11 +1037,10 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
                     }}
                     onDragLeave={() => setIsDragging(false)}
                     onDrop={handleDropFile}
-                    className={`mt-1.5 flex flex-1 min-h-[220px] flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
-                      isDragging
-                        ? 'border-indigo-500 bg-indigo-50/70'
-                        : 'border-slate-300 bg-slate-50/70 hover:border-indigo-400 hover:bg-indigo-50/30'
-                    }`}
+                    className={`mt-1.5 flex flex-1 min-h-[220px] flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${isDragging
+                      ? 'border-indigo-500 bg-indigo-50/70'
+                      : 'border-slate-300 bg-slate-50/70 hover:border-indigo-400 hover:bg-indigo-50/30'
+                      }`}
                   >
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-xs ring-1 ring-slate-200">
                       <Upload className="h-5 w-5" />
@@ -913,9 +1147,9 @@ export function TemplatesPage({ globalSearch }: { globalSearch: string }) {
                     <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
                       <div className="flex min-w-0 items-center gap-2">
                         {uploadedFileType === 'application/pdf' ||
-                        (originalAssetUrl || previewUrl)
-                          .toLowerCase()
-                          .endsWith('.pdf') ? (
+                          (originalAssetUrl || previewUrl)
+                            .toLowerCase()
+                            .endsWith('.pdf') ? (
                           <FileText className="h-4 w-4 shrink-0 text-red-500" />
                         ) : (
                           <ImageIcon className="h-4 w-4 shrink-0 text-indigo-600" />

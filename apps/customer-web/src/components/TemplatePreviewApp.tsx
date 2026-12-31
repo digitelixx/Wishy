@@ -1,15 +1,19 @@
 import {
+  ArrowLeft,
+  ArrowRight,
   Bookmark,
-  CalendarCheck,
   Check,
   ChevronRight,
   Download,
   FileDown,
-  MapPin,
+  Maximize2,
+  Palette,
   Printer,
   Share2,
   Sparkles,
-  Users,
+  Type,
+  Wand2,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -28,6 +32,7 @@ interface PublicTemplateDetail {
   title: string;
   slug: string;
   description: string | null;
+  categoryId?: number | null;
   categoryName: string | null;
   superCategoryName?: string | null;
   previewUrl: string | null;
@@ -37,9 +42,12 @@ interface PublicTemplateDetail {
   priceCents: number;
 }
 
-const API_BASE =
-  (import.meta as unknown as { env?: { PUBLIC_API_URL?: string } }).env
-    ?.PUBLIC_API_URL ?? 'http://localhost:8787';
+const API_BASE = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV
+  ? '/admin/__api'
+  : (
+      (import.meta as unknown as { env?: { PUBLIC_API_URL?: string } }).env
+        ?.PUBLIC_API_URL ?? 'http://localhost:8787'
+    ).replace(/\/+$/, '');
 
 const COLOR_THEMES = [
   { name: 'Royal Navy', bg: '#0e192b', border: '#d8b66c', text: '#f2d59b', accent: '#dfb663' },
@@ -68,6 +76,7 @@ export function TemplatePreviewApp() {
   const [liveTemplate, setLiveTemplate] = useState<PublicTemplateDetail | null>(
     null
   );
+  const [relatedTemplates, setRelatedTemplates] = useState<PublicTemplateDetail[]>([]);
   const [vectorTemplate, setVectorTemplate] =
     useState<WeddingVectorTemplate | null>(null);
   const [loading, setLoading] = useState(false);
@@ -75,6 +84,7 @@ export function TemplatePreviewApp() {
   const [copied, setCopied] = useState(false);
   const [selectedThemeIdx, setSelectedThemeIdx] = useState<number | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   const [params, setParams] = useState<{
     templateId: string | null;
@@ -161,10 +171,30 @@ export function TemplatePreviewApp() {
         .then((r) => r.json())
         .then((json: { success: boolean; data?: PublicTemplateDetail }) => {
           if (json.success && json.data) {
-            setLiveTemplate(json.data);
-            const linked = findWeddingVectorTemplate(json.data.slug);
+            const cur = json.data;
+            setLiveTemplate(cur);
+            const linked = findWeddingVectorTemplate(cur.slug);
             if (linked) {
               setVectorTemplate(linked);
+            }
+            // Fetch sibling designs from the same sub-category
+            if (cur.categoryName) {
+              fetch(`${API_BASE}/api/public/templates`)
+                .then((rr) => (rr.ok ? rr.json() : null))
+                .then((listJson: { data?: PublicTemplateDetail[] } | null) => {
+                  const all = Array.isArray(listJson?.data) ? listJson.data : [];
+                  const targetCat = cur.categoryName?.trim().toLowerCase();
+                  const siblings = all
+                    .filter(
+                      (item) =>
+                        item.id !== cur.id &&
+                        item.categoryName?.trim().toLowerCase() === targetCat &&
+                        Boolean(item.previewUrl)
+                    )
+                    .slice(0, 4);
+                  setRelatedTemplates(siblings);
+                })
+                .catch(() => {});
             }
           }
         })
@@ -172,6 +202,15 @@ export function TemplatePreviewApp() {
         .finally(() => setLoading(false));
     }
   }, []);
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxOpen]);
 
   const activeSpec = useMemo<TrendingFrameSpec>(() => {
     const theme =
@@ -195,25 +234,20 @@ export function TemplatePreviewApp() {
       vectorTemplate.id === 'childrens-day-play'
       ? 'Birthday'
       : 'Wedding'
-    : (liveTemplate?.superCategoryName ??
-      liveTemplate?.categoryName ??
+    : (liveTemplate?.categoryName ??
+      liveTemplate?.superCategoryName ??
       params.category);
-  const sizeLabel = vectorTemplate
-    ? `${vectorTemplate.width} × ${vectorTemplate.height} px (Editable Vector)`
-    : liveTemplate
-      ? `${liveTemplate.width} × ${liveTemplate.height} px`
-      : '5" × 7" (Portrait)';
+
+  const dimsW = vectorTemplate?.width ?? liveTemplate?.width ?? 1080;
+  const dimsH = vectorTemplate?.height ?? liveTemplate?.height ?? 1440;
   const priceLabel = liveTemplate
     ? formatPrice(liveTemplate.tier, liveTemplate.priceCents, currency)
     : 'Free';
+  const showColorSwatches = Boolean(vectorTemplate) || !liveTemplate?.previewUrl || imgFailed;
 
   const editorHref = useMemo(() => {
-    if (vectorTemplate) {
-      return `/editor?vectorId=${vectorTemplate.id}`;
-    }
-    if (liveTemplate) {
-      return `/editor?templateId=${liveTemplate.id}`;
-    }
+    if (vectorTemplate) return `/editor?vectorId=${vectorTemplate.id}`;
+    if (liveTemplate) return `/editor?templateId=${liveTemplate.id}`;
     const qs = new URLSearchParams({
       title: activeSpec.title,
       eyebrow: activeSpec.eyebrow,
@@ -298,8 +332,19 @@ export function TemplatePreviewApp() {
       .catch(() => {});
   };
 
+  const handleBack = () => {
+    if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      window.location.href = '/templates';
+    }
+  };
+
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#0e1726]">
+    <div
+      className="flex min-h-screen flex-col bg-[#faf9f6] text-[#0e1726]"
+      style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
+    >
       <Header
         currency={currency}
         onCurrencyChange={setCurrency}
@@ -317,78 +362,122 @@ export function TemplatePreviewApp() {
         activePage="templates"
       />
 
-      <main className="flex-1 bg-white py-8 lg:py-12">
-        <div className="mx-auto w-full max-w-[1380px] px-6 sm:px-10 lg:px-14">
-          {/* Breadcrumbs */}
-          <nav
-            className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-medium text-slate-500"
-            style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-            aria-label="Breadcrumb"
-          >
-            <a href="/" className="transition hover:text-[#0e1726]">
-              Home
-            </a>
-            <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-            <a href="/templates" className="transition hover:text-[#0e1726]">
-              Templates
-            </a>
-            <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-            <a
-              href={`/templates?q=${encodeURIComponent(activeCategory)}`}
-              className="transition hover:text-[#0e1726]"
-            >
-              {activeCategory}
-            </a>
-            <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-            <span className="font-semibold text-[#0e1726]">{activeTitle}</span>
-          </nav>
+      <main className="flex-1 pb-16 pt-5 lg:pb-20 lg:pt-7">
+        <div className="mx-auto w-full max-w-[1320px] px-5 sm:px-8 lg:px-12">
+          {/* Top navigation strip: Back button + Breadcrumbs */}
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={handleBack}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#e5dfd3] bg-white px-3.5 py-1.5 text-[12px] font-semibold text-[#0e1726] shadow-xs transition hover:border-[#0e1726]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back</span>
+              </button>
 
-          {/* Main Preview Split (Screenshot 2 style) */}
-          <div className="mt-6 grid items-start gap-10 lg:grid-cols-12 lg:gap-12">
-            {/* Left Large Preview Stage */}
-            <div className="relative flex min-h-[480px] flex-col items-center justify-center rounded-[26px] border border-[#f0e5d2] bg-gradient-to-br from-[#fdf1e6] via-[#faf4ec] to-[#f2ece1] p-8 sm:min-h-[580px] sm:p-12 lg:col-span-7">
-              {/* Top floating Share / Save pills */}
-              <div className="absolute right-5 top-5 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#e3ddd0] bg-white px-3.5 py-1.5 text-[12px] font-semibold text-[#0e1726] shadow-xs transition hover:border-[#0e1726]"
-                  style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
+              <nav
+                className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium text-slate-500"
+                aria-label="Breadcrumb"
+              >
+                <a href="/" className="transition hover:text-[#0e1726]">
+                  Home
+                </a>
+                <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+                <a href="/templates" className="transition hover:text-[#0e1726]">
+                  Templates
+                </a>
+                <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+                <a
+                  href={`/templates?q=${encodeURIComponent(activeCategory)}`}
+                  className="transition hover:text-[#0e1726]"
                 >
-                  {copied ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-600" />
-                  ) : (
-                    <Share2 className="h-3.5 w-3.5" />
+                  {activeCategory}
+                </a>
+                <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+                <span className="max-w-[220px] truncate font-semibold text-[#0e1726] sm:max-w-[340px]">
+                  {activeTitle}
+                </span>
+              </nav>
+            </div>
+          </div>
+
+          {/* Editorial Studio Showcase Split */}
+          <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-12">
+            {/* LEFT: Clean Modern Gallery Stage */}
+            <section className="lg:col-span-7">
+              <div
+                className="relative flex flex-col items-center justify-center overflow-hidden rounded-[28px] border border-[#eae3d6] px-6 pb-8 pt-14 sm:px-12 sm:pb-10 sm:pt-16"
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 35%, #ffffff 0%, #f7f3eb 58%, #ede5d8 100%)',
+                }}
+              >
+                {/* Delicate architectural dot grid */}
+                <div
+                  className="pointer-events-none absolute inset-0 opacity-[0.28]"
+                  style={{
+                    backgroundImage:
+                      'radial-gradient(#b5a78e 0.85px, transparent 0.85px)',
+                    backgroundSize: '22px 22px',
+                  }}
+                  aria-hidden="true"
+                />
+
+                {/* Top-right floating glass icon actions */}
+                <div className="absolute right-4 top-4 z-20 flex items-center gap-2 sm:right-5 sm:top-5">
+                  <button
+                    type="button"
+                    onClick={handleShare}
+                    title="Copy link"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/80 bg-white/85 px-3.5 text-[12px] font-semibold text-[#0e1726] shadow-sm backdrop-blur-md transition hover:border-[#d7c6a5] hover:bg-white"
+                  >
+                    {copied ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <Share2 className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden sm:inline">{copied ? 'Copied' : 'Share'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleSave}
+                    title={saved ? 'Remove from saved' : 'Save template'}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-semibold shadow-sm backdrop-blur-md transition ${
+                      saved
+                        ? 'border-[#0e1726] bg-[#0e1726] text-white'
+                        : 'border-white/80 bg-white/85 text-[#0e1726] hover:border-[#d7c6a5] hover:bg-white'
+                    }`}
+                  >
+                    <Bookmark className={`h-3.5 w-3.5 ${saved ? 'fill-current' : ''}`} />
+                    <span className="hidden sm:inline">{saved ? 'Saved' : 'Save'}</span>
+                  </button>
+
+                  {liveTemplate?.previewUrl && !imgFailed && (
+                    <button
+                      type="button"
+                      onClick={() => setLightboxOpen(true)}
+                      title="Expand preview"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-[#0e1726] shadow-sm backdrop-blur-md transition hover:border-[#d7c6a5] hover:bg-white"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" />
+                    </button>
                   )}
-                  <span>{copied ? 'Copied!' : 'Share'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleToggleSave}
-                  className={`inline-flex items-center gap-1.5 rounded-[6px] border px-3.5 py-1.5 text-[12px] font-semibold shadow-xs transition ${
-                    saved
-                      ? 'border-[#0e1726] bg-[#0e1726] text-white'
-                      : 'border-[#e3ddd0] bg-white text-[#0e1726] hover:border-[#0e1726]'
-                  }`}
-                  style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-                >
-                  <Bookmark
-                    className={`h-3.5 w-3.5 ${saved ? 'fill-current' : ''}`}
-                  />
-                  <span>{saved ? 'Saved' : 'Save'}</span>
-                </button>
-              </div>
+                </div>
 
-              {loading ? (
-                <div className="h-[420px] w-[300px] animate-pulse rounded-[20px] bg-white/70" />
-              ) : (
-                <div className="relative w-full max-w-[330px] shadow-[0_32px_68px_-22px_rgba(14,23,38,0.34)]">
-                  {/* Subtle envelope peek behind card */}
+                {/* Crisp Hero Card (exact aspect ratio, zero fake tilted back-card!) */}
+                {loading ? (
+                  <div className="relative z-10 aspect-[3/4] w-full max-w-[390px] animate-pulse rounded-[14px] bg-white/75 shadow-lg" />
+                ) : (
                   <div
-                    className="pointer-events-none absolute -left-5 bottom-4 top-4 w-10 rounded-l-[12px] border border-[#e2dcd0] bg-white/90 shadow-md"
-                    aria-hidden="true"
-                  />
-                  <div className="relative z-10 aspect-[3/4.2] w-full overflow-hidden rounded-[18px]">
+                    className="group relative z-10 w-full max-w-[400px] overflow-hidden rounded-[12px] bg-white ring-1 ring-[#0e1726]/[0.08] transition-transform duration-300 hover:-translate-y-1"
+                    style={{
+                      aspectRatio: `${dimsW} / ${dimsH}`,
+                      boxShadow:
+                        '0 34px 70px -24px rgba(14, 23, 38, 0.28), 0 12px 24px -12px rgba(14, 23, 38, 0.14)',
+                    }}
+                  >
                     {vectorTemplate ? (
                       <WeddingVectorThumbnail
                         template={vectorTemplate}
@@ -401,15 +490,22 @@ export function TemplatePreviewApp() {
                         onClick={() => {
                           window.location.href = editorHref;
                         }}
-                        className="rounded-[18px] border-0 shadow-none hover:translate-y-0"
+                        className="h-full w-full rounded-none border-0 shadow-none hover:translate-y-0"
                       />
                     ) : liveTemplate?.previewUrl && !imgFailed ? (
-                      <img
-                        src={liveTemplate.previewUrl}
-                        alt={activeTitle}
-                        onError={() => setImgFailed(true)}
-                        className="h-full w-full object-cover"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => setLightboxOpen(true)}
+                        className="block h-full w-full cursor-zoom-in"
+                        aria-label={`Zoom preview of ${activeTitle}`}
+                      >
+                        <img
+                          src={liveTemplate.previewUrl}
+                          alt={activeTitle}
+                          onError={() => setImgFailed(true)}
+                          className="h-full w-full object-contain"
+                        />
+                      </button>
                     ) : (
                       <TrendingFrameCard
                         spec={activeSpec}
@@ -419,208 +515,288 @@ export function TemplatePreviewApp() {
                       />
                     )}
                   </div>
-                </div>
-              )}
-            </div>
+                )}
 
-            {/* Right Action Panel */}
-            <aside className="space-y-6 lg:col-span-5">
-              <div>
-                <h1
-                  className="text-[32px] font-medium leading-tight tracking-[-0.02em] text-[#0e1726] sm:text-[38px]"
-                  style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
-                >
-                  {activeTitle}
-                </h1>
-                <p
-                  className="mt-1 text-[14px] font-medium text-slate-500"
-                  style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-                >
-                  {activeCategory} invitation &amp; greeting
-                </p>
-
-                <div className="mt-4 flex items-center justify-between border-y border-[#efede7] py-3">
-                  <span
-                    className="text-[13px] font-medium text-slate-600"
-                    style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-                  >
-                    <strong className="font-bold text-[#0e1726]">Size</strong>{' '}
-                    {sizeLabel}
+                {/* Subtle bottom studio metadata strip */}
+                <div className="relative z-10 mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11.5px] font-medium text-[#5c5548]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#b98e3b]" />
+                    {dimsW} × {dimsH} px
                   </span>
+                  <span className="text-[#c9beab]">•</span>
+                  <span>Print &amp; WhatsApp Ready</span>
+                  <span className="text-[#c9beab]">•</span>
+                  <span>100% Editable Text &amp; Colors</span>
+                </div>
+              </div>
+            </section>
+
+            {/* RIGHT: Streamlined Luxury Details & Action Panel */}
+            <aside className="lg:sticky lg:top-24 lg:col-span-5">
+              <div className="rounded-[24px] border border-[#eae4d9] bg-white p-6 shadow-[0_18px_48px_-32px_rgba(14,23,38,0.22)] sm:p-8">
+                {/* Category pill + price badge */}
+                <div className="flex items-center justify-between gap-3">
+                  <a
+                    href={`/templates?q=${encodeURIComponent(activeCategory)}`}
+                    className="inline-flex items-center rounded-full border border-[#e7decb] bg-[#faf6ee] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.06em] text-[#8c641c] transition hover:border-[#b98e3b]"
+                  >
+                    {activeCategory}
+                  </a>
                   <span
-                    className={`rounded-[6px] border px-2.5 py-0.5 text-[11.5px] font-bold ${
+                    className={`rounded-full px-3 py-1 text-[11.5px] font-bold ${
                       priceLabel === 'Free'
-                        ? 'border-[#d6e7dd] bg-[#f2f9f5] text-[#1d5e3b]'
-                        : 'border-[#e6d7b4] bg-[#fdf8ec] text-[#8c641c]'
+                        ? 'bg-[#eaf6ef] text-[#18603a]'
+                        : 'bg-[#fdf4df] text-[#8c641c]'
                     }`}
-                    style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
                   >
                     {priceLabel}
                   </span>
                 </div>
-              </div>
 
-              {/* Color Swatches */}
-              <div className="rounded-[12px] border border-[#ece9e2] bg-white p-4">
-                <p
-                  className="text-[12.5px] font-bold text-[#0e1726]"
-                  style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
+                {/* Title & lead */}
+                <h1
+                  className="mt-4 text-balance text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#0e1726] sm:text-[34px]"
+                  style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
                 >
-                  Color{' '}
-                  <span className="font-medium text-slate-500">
-                    {selectedThemeIdx !== null
-                      ? COLOR_THEMES[selectedThemeIdx].name
-                      : 'Original'}
-                  </span>
+                  {activeTitle}
+                </h1>
+                <p className="mt-2.5 text-[14px] leading-relaxed text-slate-500">
+                  {liveTemplate?.description ||
+                    `Personalize every line, font, and color in seconds. Download crisp print-ready PNG, JPG, or PDF files instantly.`}
                 </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedThemeIdx(null)}
-                    title="Original Theme"
-                    className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-[10px] font-bold transition ${
-                      selectedThemeIdx === null
-                        ? 'border-[#0e1726] ring-2 ring-[#0e1726]/15'
-                        : 'border-[#dcd8ce]'
-                    }`}
-                    style={{ backgroundColor: params.bg, color: params.textColor }}
-                  >
-                    ✦
-                  </button>
-                  {COLOR_THEMES.map((theme, idx) => (
-                    <button
-                      key={theme.name}
-                      type="button"
-                      onClick={() => setSelectedThemeIdx(idx)}
-                      title={theme.name}
-                      className={`h-8 w-8 rounded-full border-2 transition ${
-                        selectedThemeIdx === idx
-                          ? 'scale-105 border-[#0e1726] ring-2 ring-[#0e1726]/15'
-                          : 'border-[#dcd8ce] hover:scale-105'
-                      }`}
-                      style={{ backgroundColor: theme.bg }}
-                    />
-                  ))}
-                </div>
-              </div>
 
-              {/* Primary Customize + Customize by Own CTAs -> Opens /editor */}
-              <div className="space-y-2.5">
-                <a
-                  href={editorHref}
-                  className="flex w-full items-center justify-center gap-2 rounded-[6px] bg-[#0e1726] px-6 py-3.5 text-[14px] font-bold tracking-[0.02em] text-white shadow-[0_14px_28px_-12px_rgba(14,23,38,0.45)] transition hover:-translate-y-0.5 hover:bg-[#1a2740]"
-                  style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-                >
-                  <Sparkles className="h-4 w-4 text-[#f2d59b]" />
-                  <span>Customize</span>
-                </a>
-
-                <a
-                  href={ownDesignHref}
-                  className="flex w-full items-center justify-center gap-2 rounded-[6px] border border-[#d6bd85] bg-[#faf5e8] px-6 py-3 text-[13.5px] font-bold tracking-[0.01em] text-[#8c641c] transition hover:-translate-y-0.5 hover:border-[#0e1726] hover:bg-white hover:text-[#0e1726]"
-                  style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-                >
-                  <Sparkles className="h-4 w-4 text-[#b98e3b]" />
-                  <span>Customize by own</span>
-                </a>
-
-                <div className="pt-1 text-center">
+                {/* Primary & secondary CTAs */}
+                <div className="mt-6 space-y-2.5">
                   <a
-                    href={`/editor?mode=own&category=${encodeURIComponent(activeCategory)}&width=${liveTemplate?.width ?? 560}&height=${liveTemplate?.height ?? 780}`}
-                    className="text-[12px] font-semibold text-slate-500 underline decoration-slate-300 underline-offset-4 transition hover:text-[#0e1726]"
-                    style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
+                    href={editorHref}
+                    className="group flex w-full items-center justify-center gap-2 rounded-[12px] bg-[#0e1726] px-6 py-4 text-[14.5px] font-bold tracking-[0.01em] text-white shadow-[0_14px_30px_-14px_rgba(14,23,38,0.55)] transition hover:-translate-y-0.5 hover:bg-[#192842]"
                   >
-                    Or start from a blank canvas
+                    <Sparkles className="h-4 w-4 text-[#f2d59b]" />
+                    <span>Customize this template</span>
+                    <ArrowRight className="h-4 w-4 opacity-75 transition-transform group-hover:translate-x-0.5" />
                   </a>
-                </div>
-              </div>
 
-              {/* Spread the Joy options */}
-              <div className="rounded-[12px] border border-[#ece9e2] bg-white p-5">
-                <h2
-                  className="text-[14px] font-bold text-[#0e1726]"
-                  style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-                >
-                  Spread the joy
-                </h2>
-                <ul
-                  className="mt-3 space-y-2.5 text-[13px] font-medium text-slate-600"
-                  style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-                >
-                  <li>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <a
+                      href={ownDesignHref}
+                      className="flex items-center justify-center gap-1.5 rounded-[11px] border border-[#e3d7bc] bg-[#fbf8f1] px-4 py-2.5 text-[12.5px] font-bold text-[#7d5a1a] transition hover:border-[#b98e3b] hover:bg-[#f6efe0]"
+                    >
+                      <Wand2 className="h-3.5 w-3.5 text-[#b98e3b]" />
+                      <span>Customize by own</span>
+                    </a>
+                    <a
+                      href={`/editor?mode=own&category=${encodeURIComponent(activeCategory)}&width=${dimsW}&height=${dimsH}`}
+                      className="flex items-center justify-center gap-1.5 rounded-[11px] border border-[#e6e3dc] bg-white px-4 py-2.5 text-[12.5px] font-semibold text-[#0e1726] transition hover:border-[#0e1726]"
+                    >
+                      <span>Start blank</span>
+                    </a>
+                  </div>
+                </div>
+
+                {/* Color swatches ONLY for dynamic vector/fallback cards */}
+                {showColorSwatches ? (
+                  <div className="mt-6 border-t border-[#f0ece4] pt-5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12px] font-bold uppercase tracking-[0.05em] text-slate-400">
+                        Color Theme
+                      </span>
+                      <span className="text-[12px] font-semibold text-[#0e1726]">
+                        {selectedThemeIdx !== null
+                          ? COLOR_THEMES[selectedThemeIdx].name
+                          : 'Original'}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedThemeIdx(null)}
+                        title="Original Theme"
+                        className={`flex h-9 w-9 items-center justify-center rounded-full border-2 text-[11px] font-bold transition ${
+                          selectedThemeIdx === null
+                            ? 'border-[#0e1726] ring-2 ring-[#0e1726]/15'
+                            : 'border-[#dcd8ce]'
+                        }`}
+                        style={{ backgroundColor: params.bg, color: params.textColor }}
+                      >
+                        ✦
+                      </button>
+                      {COLOR_THEMES.map((theme, idx) => (
+                        <button
+                          key={theme.name}
+                          type="button"
+                          onClick={() => setSelectedThemeIdx(idx)}
+                          title={theme.name}
+                          className={`h-9 w-9 rounded-full border-2 transition ${
+                            selectedThemeIdx === idx
+                              ? 'scale-105 border-[#0e1726] ring-2 ring-[#0e1726]/15'
+                              : 'border-[#dcd8ce] hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: theme.bg }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  /* What's editable strip for uploaded/bulk templates */
+                  <div className="mt-6 grid grid-cols-3 gap-2 border-t border-[#f0ece4] pt-5">
+                    <div className="rounded-[12px] bg-[#faf8f4] p-3 text-center">
+                      <Type className="mx-auto h-4 w-4 text-[#b98e3b]" />
+                      <p className="mt-1.5 text-[11.5px] font-bold text-[#0e1726]">
+                        Editable Text
+                      </p>
+                      <p className="text-[10.5px] text-slate-500">Every line</p>
+                    </div>
+                    <div className="rounded-[12px] bg-[#faf8f4] p-3 text-center">
+                      <Palette className="mx-auto h-4 w-4 text-[#b98e3b]" />
+                      <p className="mt-1.5 text-[11.5px] font-bold text-[#0e1726]">
+                        Any Color
+                      </p>
+                      <p className="text-[10.5px] text-slate-500">Text &amp; accents</p>
+                    </div>
+                    <div className="rounded-[12px] bg-[#faf8f4] p-3 text-center">
+                      <Sparkles className="mx-auto h-4 w-4 text-[#b98e3b]" />
+                      <p className="mt-1.5 text-[11.5px] font-bold text-[#0e1726]">
+                        50+ Fonts
+                      </p>
+                      <p className="text-[10.5px] text-slate-500">Live preview</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Compact Export & Share 2x2 grid */}
+                <div className="mt-6 border-t border-[#f0ece4] pt-5">
+                  <p className="text-[11.5px] font-bold uppercase tracking-[0.06em] text-slate-400">
+                    Export &amp; Share
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
                     <a
                       href={editorHref}
-                      className="flex items-center gap-2.5 transition hover:text-[#0e1726]"
+                      className="flex items-center gap-2.5 rounded-[11px] border border-[#eeebe4] bg-[#fcfbf8] px-3 py-2.5 text-[12.5px] font-semibold text-[#0e1726] transition hover:border-[#d6c298] hover:bg-white"
                     >
-                      <Download className="h-4 w-4 text-[#b98e3b]" />
-                      Download image (PNG)
+                      <Download className="h-4 w-4 shrink-0 text-[#b98e3b]" />
+                      <span className="truncate">Download PNG</span>
                     </a>
-                  </li>
-                  <li>
                     <a
                       href={editorHref}
-                      className="flex items-center gap-2.5 transition hover:text-[#0e1726]"
+                      className="flex items-center gap-2.5 rounded-[11px] border border-[#eeebe4] bg-[#fcfbf8] px-3 py-2.5 text-[12.5px] font-semibold text-[#0e1726] transition hover:border-[#d6c298] hover:bg-white"
                     >
-                      <FileDown className="h-4 w-4 text-[#b98e3b]" />
-                      Download PDF
+                      <FileDown className="h-4 w-4 shrink-0 text-[#b98e3b]" />
+                      <span className="truncate">Save as PDF</span>
                     </a>
-                  </li>
-                  <li>
                     <button
                       type="button"
                       onClick={() => window.print()}
-                      className="flex items-center gap-2.5 transition hover:text-[#0e1726]"
+                      className="flex items-center gap-2.5 rounded-[11px] border border-[#eeebe4] bg-[#fcfbf8] px-3 py-2.5 text-left text-[12.5px] font-semibold text-[#0e1726] transition hover:border-[#d6c298] hover:bg-white"
                     >
-                      <Printer className="h-4 w-4 text-[#b98e3b]" />
-                      Print at home
+                      <Printer className="h-4 w-4 shrink-0 text-[#b98e3b]" />
+                      <span className="truncate">Print at home</span>
                     </button>
-                  </li>
-                  <li>
                     <button
                       type="button"
                       onClick={handleShare}
-                      className="flex items-center gap-2.5 transition hover:text-[#0e1726]"
+                      className="flex items-center gap-2.5 rounded-[11px] border border-[#eeebe4] bg-[#fcfbf8] px-3 py-2.5 text-left text-[12.5px] font-semibold text-[#0e1726] transition hover:border-[#d6c298] hover:bg-white"
                     >
-                      <Share2 className="h-4 w-4 text-[#b98e3b]" />
-                      {copied ? 'Link copied!' : 'Share online'}
+                      {copied ? (
+                        <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                      ) : (
+                        <Share2 className="h-4 w-4 shrink-0 text-[#b98e3b]" />
+                      )}
+                      <span className="truncate">{copied ? 'Link copied!' : 'Share link'}</span>
                     </button>
-                  </li>
-                </ul>
-              </div>
-
-              {/* RSVP Highlights */}
-              <div className="rounded-[12px] border border-[#ece9e2] bg-[#faf9f6] p-5">
-                <h2
-                  className="text-[14px] font-bold text-[#0e1726]"
-                  style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-                >
-                  Add RSVP &amp; manage your guests
-                </h2>
-                <ul
-                  className="mt-3 space-y-2.5 text-[13px] text-slate-600"
-                  style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
-                >
-                  <li className="flex items-center gap-2.5">
-                    <Users className="h-4 w-4 shrink-0 text-[#0e1726]/70" />
-                    Unlimited guests, share in one tap
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <CalendarCheck className="h-4 w-4 shrink-0 text-[#0e1726]/70" />
-                    Add event date, time &amp; RSVP details inside the editor
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <MapPin className="h-4 w-4 shrink-0 text-[#0e1726]/70" />
-                    Include venue address &amp; dress code notes
-                  </li>
-                </ul>
+                  </div>
+                </div>
               </div>
             </aside>
           </div>
+
+          {/* Related Templates Strip */}
+          {relatedTemplates.length > 0 && (
+            <section className="mt-14 border-t border-[#ebe5d9] pt-10">
+              <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#b98e3b]">
+                    Explore more
+                  </p>
+                  <h2
+                    className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-[#0e1726] sm:text-[26px]"
+                    style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
+                  >
+                    More in {activeCategory}
+                  </h2>
+                </div>
+                <a
+                  href={`/templates?q=${encodeURIComponent(activeCategory)}`}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#e3dcd0] bg-white px-4 py-1.5 text-[12px] font-semibold text-[#0e1726] transition hover:border-[#0e1726]"
+                >
+                  <span>View all</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-4">
+                {relatedTemplates.map((item) => (
+                  <a
+                    key={item.id}
+                    href={`/preview?templateId=${item.id}`}
+                    className="group overflow-hidden rounded-[16px] border border-[#ebe6dc] bg-white shadow-xs transition duration-200 hover:-translate-y-1 hover:border-[#d6c298] hover:shadow-md"
+                  >
+                    <div className="relative aspect-[3/4] overflow-hidden bg-[#f5f2eb]">
+                      {item.previewUrl && (
+                        <img
+                          src={item.previewUrl}
+                          alt={item.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                        />
+                      )}
+                      <span className="absolute right-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[10.5px] font-bold text-[#0e1726] shadow-xs">
+                        {formatPrice(item.tier, item.priceCents, currency)}
+                      </span>
+                    </div>
+                    <div className="p-3">
+                      <p className="truncate text-[13px] font-semibold text-[#0e1726]">
+                        {item.title}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {item.width} × {item.height} px
+                      </p>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </main>
 
-      <footer className="border-t border-[#efede7] bg-[#fcfbf8]">
-        <div className="mx-auto flex max-w-[1560px] flex-col items-center justify-between gap-4 px-6 py-8 text-center sm:flex-row sm:px-10 sm:text-left lg:px-14">
+      {/* Fullscreen Lightbox Modal */}
+      {lightboxOpen && liveTemplate?.previewUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0e1726]/85 p-4 backdrop-blur-sm sm:p-8"
+          onClick={() => setLightboxOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeTitle}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(false)}
+            className="absolute right-5 top-5 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+            aria-label="Close preview"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={liveTemplate.previewUrl}
+            alt={activeTitle}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] max-w-[92vw] rounded-[12px] bg-white shadow-2xl"
+          />
+        </div>
+      )}
+
+      <footer className="border-t border-[#eae5da] bg-white">
+        <div className="mx-auto flex max-w-[1320px] flex-col items-center justify-between gap-4 px-6 py-7 text-center sm:flex-row sm:px-8 sm:text-left lg:px-12">
           <WishyLogo size="footer" />
           <p className="text-[12px] text-slate-500">
             Crafted for weddings, milestones, Christmas 2026 &amp; New Year 2027.
