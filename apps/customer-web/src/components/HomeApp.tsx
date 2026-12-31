@@ -22,9 +22,12 @@ interface PublicTemplate {
   priceCents: number;
 }
 
-const API_BASE =
-  (import.meta as unknown as { env?: { PUBLIC_API_URL?: string } }).env
-    ?.PUBLIC_API_URL ?? 'http://localhost:8787';
+const API_BASE = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV
+  ? '/admin/__api'
+  : (
+      (import.meta as unknown as { env?: { PUBLIC_API_URL?: string } }).env
+        ?.PUBLIC_API_URL ?? 'http://localhost:8787'
+    ).replace(/\/+$/, '');
 
 export function HomeApp() {
   const [currency, setCurrency] = useState<Currency>('INR');
@@ -95,7 +98,7 @@ export function HomeApp() {
 
         <WishesBusinessSection />
 
-        <div className="border-t border-[#efede7] bg-white py-14 lg:py-16">
+        <div className="flex flex-col justify-center border-t border-[#efede7] bg-white py-12 lg:h-[calc(100svh-74px)] lg:min-h-[460px] lg:max-h-[800px] lg:overflow-hidden lg:py-0">
           <ExploreTrendingSection
             onExploreCategory={handleExploreSeason}
             templates={templates}

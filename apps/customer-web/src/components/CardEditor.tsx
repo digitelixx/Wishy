@@ -554,9 +554,12 @@ const QUICK_COLOR_SWATCHES = [
   '#ffffff',
 ];
 
-const API_BASE =
-  (import.meta as unknown as { env?: { PUBLIC_API_URL?: string } }).env
-    ?.PUBLIC_API_URL ?? 'http://localhost:8787';
+const API_BASE = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV
+  ? '/admin/__api'
+  : (
+      (import.meta as unknown as { env?: { PUBLIC_API_URL?: string } }).env
+        ?.PUBLIC_API_URL ?? 'http://localhost:8787'
+    ).replace(/\/+$/, '');
 
 function buildBlankOwnTemplateFromUrl(sp: URLSearchParams): PublicTemplateDetail {
   const title = sp.get('title') ?? 'My Custom Design';

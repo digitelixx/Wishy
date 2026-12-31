@@ -1,7 +1,6 @@
 import {
   fitFontSizeToBox,
   matchFontFromAdminLibrary,
-  matchFontFromCleanMask,
   preloadAdminFonts,
   type AdminFontRecord,
   type DetectedFontStyleKind,
@@ -12,6 +11,16 @@ import {
   recognizeLineByGlyphMatching,
   segmentLineBandsFromMask,
 } from './pureCodeOcr';
+
+export interface TextStyleRun {
+  start: number;
+  end: number;
+  fontFamily?: string;
+  fontWeight?: string;
+  fontStyle?: 'normal' | 'italic';
+  fill?: string;
+  underline?: boolean;
+}
 
 export interface WizardTextLayer {
   id: string;
@@ -33,7 +42,10 @@ export interface WizardTextLayer {
   underline?: boolean;
   letterSpacing?: number;
   uppercase?: boolean;
+  superscriptOrdinals?: boolean;
+  styleRuns?: TextStyleRun[];
   opacity?: number;
+  manualWidth?: boolean;
   confidence: number;
   styleKind: DetectedFontStyleKind;
   matchedFonts: FontMatchCandidate[];
@@ -982,6 +994,254 @@ export function buildCleanBackgroundCanvas(
  * Renders the clean background canvas + editable text layers into a final composed PNG Blob
  * for use as the template card thumbnail (`previewUrl`).
  */
+export interface OrdinalTextRun {
+  text: string;
+  sup: boolean;
+}
+
+const ORDINAL_SUFFIX_RE = /(\d+)(st|nd|rd|th)(?![a-zA-Z])/gi;
+
+/**
+ * Splits text into normal runs and raised ordinal suffix runs (1st, 2nd, 3rd, 4th, 31st...).
+ */
+export function splitOrdinalRuns(text: string, enabled = true): OrdinalTextRun[] {
+  if (!enabled || !text) return [{ text, sup: false }];
+  const runs: OrdinalTextRun[] = [];
+  let lastIndex = 0;
+  ORDINAL_SUFFIX_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = ORDINAL_SUFFIX_RE.exec(text)) !== null) {
+    const numEnd = match.index + match[1]!.length;
+    if (numEnd > lastIndex) {
+      runs.push({ text: text.slice(lastIndex, numEnd), sup: false });
+    }
+    runs.push({ text: match[2]!, sup: true });
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < text.length) {
+    runs.push({ text: text.slice(lastIndex), sup: false });
+  }
+  return runs.length > 0 ? runs : [{ text, sup: false }];
+}
+
+export interface ResolvedTextSegment {
+  text: string;
+  sup: boolean;
+  fontFamily: string;
+  fontWeight: string;
+  fontStyle: 'normal' | 'italic';
+  fill: string;
+  underline: boolean;
+}
+
+export type TextStylePatch = Partial<
+  Pick<TextStyleRun, 'fontFamily' | 'fontWeight' | 'fontStyle' | 'fill' | 'underline'>
+>;
+
+/**
+ * Merges a style patch onto [start, end) while preserving existing styles on other characters.
+ */
+export function applyStyleToRange(
+  existing: TextStyleRun[] | undefined,
+  start: number,
+  end: number,
+  patch: TextStylePatch
+): TextStyleRun[] {
+  const s = Math.max(0, start);
+  const e = Math.max(s, end);
+  if (e <= s) return existing ? [...existing] : [];
+
+  const result: TextStyleRun[] = [];
+  for (const run of existing ?? []) {
+    if (run.end <= s || run.start >= e) {
+      result.push({ ...run });
+    } else {
+      if (run.start < s) result.push({ ...run, end: s });
+      const midStart = Math.max(run.start, s);
+      const midEnd = Math.min(run.end, e);
+      if (midEnd > midStart) {
+        result.push({ ...run, start: midStart, end: midEnd, ...patch });
+      }
+      if (run.end > e) result.push({ ...run, start: e });
+    }
+  }
+
+  // Fill gaps inside [s, e) that had no existing run
+  const covered = result
+    .filter((r) => r.end > s && r.start < e)
+    .sort((a, b) => a.start - b.start);
+  let cursor = s;
+  for (const r of covered) {
+    if (r.start > cursor) {
+      result.push({ start: cursor, end: r.start, ...patch });
+    }
+    cursor = Math.max(cursor, r.end);
+  }
+  if (cursor < e) {
+    result.push({ start: cursor, end: e, ...patch });
+  }
+
+  result.sort((a, b) => a.start - b.start || a.end - b.end);
+
+  // Merge adjacent runs with identical style attributes
+  const merged: TextStyleRun[] = [];
+  for (const run of result) {
+    const prev = merged[merged.length - 1];
+    if (
+      prev &&
+      prev.end === run.start &&
+      prev.fontFamily === run.fontFamily &&
+      prev.fontWeight === run.fontWeight &&
+      prev.fontStyle === run.fontStyle &&
+      prev.fill === run.fill &&
+      prev.underline === run.underline
+    ) {
+      prev.end = run.end;
+    } else {
+      merged.push(run);
+    }
+  }
+  return merged;
+}
+
+/**
+ * Adjusts per-character style run indices when the user edits plain text.
+ */
+export function shiftStyleRunsOnEdit(
+  runs: TextStyleRun[] | undefined,
+  oldText: string,
+  newText: string
+): TextStyleRun[] {
+  if (!runs || runs.length === 0 || oldText === newText) return runs ? [...runs] : [];
+  let prefix = 0;
+  const minLen = Math.min(oldText.length, newText.length);
+  while (prefix < minLen && oldText[prefix] === newText[prefix]) prefix++;
+  let oldSuffix = oldText.length;
+  let newSuffix = newText.length;
+  while (
+    oldSuffix > prefix &&
+    newSuffix > prefix &&
+    oldText[oldSuffix - 1] === newText[newSuffix - 1]
+  ) {
+    oldSuffix--;
+    newSuffix--;
+  }
+  const delta = newSuffix - oldSuffix;
+  const shifted: TextStyleRun[] = [];
+  for (const r of runs) {
+    let start = r.start;
+    let end = r.end;
+    if (end <= prefix) {
+      // entirely before edit
+    } else if (start >= oldSuffix) {
+      start += delta;
+      end += delta;
+    } else {
+      if (start > prefix) start = prefix;
+      if (end >= oldSuffix) {
+        end += delta;
+      } else {
+        end = Math.min(end, newSuffix);
+      }
+    }
+    start = Math.max(0, Math.min(newText.length, start));
+    end = Math.max(0, Math.min(newText.length, end));
+    if (end > start) {
+      shifted.push({ ...r, start, end });
+    }
+  }
+  return shifted;
+}
+
+/**
+ * Resolves a layer's text into lines of fully styled segments (combining base style,
+ * per-range `styleRuns`, optional `uppercase`, and ordinal superscript flags).
+ */
+export function resolveStyledTextLines(
+  text: string,
+  base: {
+    fontFamily: string;
+    fontWeight: string;
+    fontStyle: 'normal' | 'italic';
+    fill: string;
+    underline?: boolean;
+    uppercase?: boolean;
+    superscriptOrdinals?: boolean;
+  },
+  styleRuns?: TextStyleRun[]
+): ResolvedTextSegment[][] {
+  const safeRuns = styleRuns ?? [];
+  const useSup = base.superscriptOrdinals !== false;
+  const supFlags = new Array<boolean>(text.length).fill(false);
+
+  if (useSup && text.length > 0) {
+    ORDINAL_SUFFIX_RE.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = ORDINAL_SUFFIX_RE.exec(text)) !== null) {
+      const supStart = match.index + match[1]!.length;
+      const supEnd = match.index + match[0].length;
+      for (let i = supStart; i < supEnd; i++) supFlags[i] = true;
+    }
+  }
+
+  // Split text into line slices preserving exact character offsets
+  const lines: ResolvedTextSegment[][] = [];
+  let lineStart = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (i < text.length && text[i] !== '\n') continue;
+    const lineEnd = i;
+    const segs: ResolvedTextSegment[] = [];
+
+    if (lineEnd > lineStart) {
+      // Collect split boundaries within [lineStart, lineEnd)
+      const bounds = new Set<number>([lineStart, lineEnd]);
+      for (const r of safeRuns) {
+        if (r.start > lineStart && r.start < lineEnd) bounds.add(r.start);
+        if (r.end > lineStart && r.end < lineEnd) bounds.add(r.end);
+      }
+      for (let k = lineStart + 1; k < lineEnd; k++) {
+        if (supFlags[k] !== supFlags[k - 1]) bounds.add(k);
+      }
+      const sorted = Array.from(bounds).sort((a, b) => a - b);
+
+      for (let b = 0; b < sorted.length - 1; b++) {
+        const a = sorted[b]!;
+        const c = sorted[b + 1]!;
+        if (c <= a) continue;
+        let fontFamily = base.fontFamily;
+        let fontWeight = base.fontWeight;
+        let fontStyle: 'normal' | 'italic' = base.fontStyle;
+        let fill = base.fill;
+        let underline = Boolean(base.underline);
+        for (const r of safeRuns) {
+          if (r.start <= a && r.end >= c) {
+            if (r.fontFamily !== undefined) fontFamily = r.fontFamily;
+            if (r.fontWeight !== undefined) fontWeight = r.fontWeight;
+            if (r.fontStyle !== undefined) fontStyle = r.fontStyle;
+            if (r.fill !== undefined) fill = r.fill;
+            if (r.underline !== undefined) underline = r.underline;
+          }
+        }
+        const slice = text.slice(a, c);
+        segs.push({
+          text: base.uppercase ? slice.toUpperCase() : slice,
+          sup: Boolean(supFlags[a]),
+          fontFamily,
+          fontWeight,
+          fontStyle,
+          fill,
+          underline,
+        });
+      }
+    }
+
+    lines.push(segs);
+    lineStart = i + 1;
+  }
+
+  return lines;
+}
+
 export async function renderComposedPreviewBlob(
   bgCanvas: HTMLCanvasElement,
   layers: WizardTextLayer[]
@@ -997,18 +1257,28 @@ export async function renderComposedPreviewBlob(
   for (const layer of layers) {
     if (!layer.text.trim()) continue;
     ctx.save();
-    const weight = layer.fontWeight || '400';
-    const style = layer.fontStyle || 'normal';
     const size = Math.max(8, layer.fontSize);
-    ctx.font = `${style} ${weight} ${size}px "${layer.fontFamily}", sans-serif`;
-    ctx.fillStyle = layer.fill || '#111827';
+    const supSize = Math.max(6, size * 0.5);
+    const supGap = size * 0.03;
+
     ctx.globalAlpha = layer.opacity !== undefined ? Math.max(0.05, Math.min(1, layer.opacity)) : 1;
     ctx.textBaseline = 'top';
-    ctx.textAlign = layer.textAlign || 'center';
+    ctx.textAlign = 'left';
 
-    const rawText = layer.uppercase ? layer.text.toUpperCase() : layer.text;
-    const lines = rawText.split('\n');
-    const lineHeight = size * 1.18;
+    const styledLines = resolveStyledTextLines(
+      layer.text,
+      {
+        fontFamily: layer.fontFamily,
+        fontWeight: layer.fontWeight || '400',
+        fontStyle: layer.fontStyle || 'normal',
+        fill: layer.fill || '#111827',
+        underline: layer.underline,
+        uppercase: layer.uppercase,
+        superscriptOrdinals: layer.superscriptOrdinals,
+      },
+      layer.styleRuns
+    );
+    const lineHeight = size * 1.15;
     const anchorX =
       layer.textAlign === 'left'
         ? layer.left
@@ -1020,18 +1290,80 @@ export async function renderComposedPreviewBlob(
       (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${layer.letterSpacing}px`;
     }
 
-    lines.forEach((line, i) => {
+    // Wrap styled segments at word boundaries when manualWidth is set so saved PNG matches Step 2 & Step 3!
+    const measureSegWidth = (seg: (typeof styledLines)[number][number]) => {
+      const px = seg.sup ? supSize : size;
+      ctx.font = `${seg.fontStyle} ${seg.fontWeight} ${px}px "${seg.fontFamily}", sans-serif`;
+      return ctx.measureText(seg.text).width + (seg.sup ? supGap : 0);
+    };
+
+    const finalLines: typeof styledLines = [];
+    if (layer.manualWidth && layer.width > 40) {
+      const maxW = layer.width;
+      for (const segs of styledLines) {
+        if (segs.length === 0) {
+          finalLines.push([]);
+          continue;
+        }
+        // Tokenize segments into whitespace / word tokens preserving exact style per token
+        const tokens: Array<(typeof segs)[number] & { isSpace: boolean }> = [];
+        for (const seg of segs) {
+          const parts = seg.text.match(/(\s+|\S+)/g) ?? [];
+          for (const part of parts) {
+            tokens.push({ ...seg, text: part, isSpace: /^\s+$/.test(part) });
+          }
+        }
+        let curLine: typeof segs = [];
+        let curW = 0;
+        for (const tok of tokens) {
+          const tw = measureSegWidth(tok);
+          if (curLine.length > 0 && !tok.isSpace && curW + tw > maxW + 1) {
+            while (curLine.length > 0 && /^\s+$/.test(curLine[curLine.length - 1]!.text)) {
+              curLine.pop();
+            }
+            finalLines.push(curLine);
+            curLine = [{ text: tok.text, sup: tok.sup, fontFamily: tok.fontFamily, fontWeight: tok.fontWeight, fontStyle: tok.fontStyle, fill: tok.fill, underline: tok.underline }];
+            curW = tw;
+          } else {
+            curLine.push({ text: tok.text, sup: tok.sup, fontFamily: tok.fontFamily, fontWeight: tok.fontWeight, fontStyle: tok.fontStyle, fill: tok.fill, underline: tok.underline });
+            curW += tw;
+          }
+        }
+        finalLines.push(curLine);
+      }
+    } else {
+      finalLines.push(...styledLines);
+    }
+
+    finalLines.forEach((segs, i) => {
       const y = layer.top + i * lineHeight;
-      ctx.fillText(line, anchorX, y);
-      if (layer.underline) {
-        const w = ctx.measureText(line).width;
-        const startX =
-          layer.textAlign === 'left'
-            ? anchorX
-            : layer.textAlign === 'right'
-              ? anchorX - w
-              : anchorX - w / 2;
-        ctx.fillRect(startX, y + size * 0.96, w, Math.max(1.5, size * 0.055));
+
+      // Measure total line width so left/center/right alignment matches DOM preview accurately
+      let totalW = 0;
+      for (const seg of segs) {
+        totalW += measureSegWidth(seg);
+      }
+
+      const startX =
+        layer.textAlign === 'left'
+          ? anchorX
+          : layer.textAlign === 'right'
+            ? anchorX - totalW
+            : anchorX - totalW / 2;
+
+      let cursorX = startX;
+      for (const seg of segs) {
+        const px = seg.sup ? supSize : size;
+        if (seg.sup) cursorX += supGap;
+        ctx.font = `${seg.fontStyle} ${seg.fontWeight} ${px}px "${seg.fontFamily}", sans-serif`;
+        ctx.fillStyle = seg.fill || '#111827';
+        const drawY = seg.sup ? y + size * 0.04 : y;
+        ctx.fillText(seg.text, cursorX, drawY);
+        const w = ctx.measureText(seg.text).width;
+        if (seg.underline) {
+          ctx.fillRect(cursorX, y + size * 0.96, w, Math.max(1.5, size * 0.055));
+        }
+        cursorX += w;
       }
     });
     ctx.restore();
@@ -1247,54 +1579,23 @@ export async function analyzeTemplateForWizard(
                 : sampleRegionColors(imgData, workW, workH, band.x0, band.y0, band.x1, band.y1).fg;
 
             const isHeadingSize = bh * sy >= natH * 0.032 || bh >= maxBandH * 0.85;
-            const bandMask = new Uint8Array(bw * bh);
-            for (let my = 0; my < bh; my++) {
-              const srcRow = (band.y0 + my) * workW + band.x0;
-              const dstRow = my * bw;
-              for (let mx = 0; mx < bw; mx++) {
-                bandMask[dstRow + mx] = cleanMask[srcRow + mx] ?? 0;
-              }
-            }
-            const estChars = Math.max(4, Math.round(bw / Math.max(10, bh * 0.58)));
-            // Mixed-case placeholder hint so all-caps guard does NOT suppress calligraphy/cursive detection!
-            const hintText = 'W' + 'e'.repeat(Math.max(3, estChars - 1));
-            const match = matchFontFromCleanMask(
-              bandMask,
-              bw,
-              bh,
-              hintText,
-              adminFonts,
-              isHeadingSize
-            );
-            const bestFont = match.best?.font;
-            const isScript =
-              match.styleKind === 'calligraphy' || match.styleKind === 'cursive';
-            const fontFamily =
-              bestFont?.family ??
-              (match.styleKind === 'calligraphy'
-                ? 'Pinyon Script'
-                : match.styleKind === 'cursive'
-                  ? 'Great Vibes'
-                  : match.styleKind === 'serif'
-                    ? 'Cormorant Garamond'
-                    : match.styleKind === 'display'
-                      ? 'Abril Fatface'
-                      : 'Manrope');
+            const styleKind: DetectedFontStyleKind = isHeadingSize ? 'serif' : 'sans';
+            const fontFamily = isHeadingSize ? 'Playfair Display' : 'Manrope';
+            const fontWeight = '400';
+            const fontStyle: 'normal' | 'italic' = 'normal';
 
-            const fontWeight = isScript ? '400' : bestFont?.weight ?? '400';
-            const fontStyle: 'normal' | 'italic' =
-              bestFont?.style === 'italic' ? 'italic' : 'normal';
-
-            const fallbackLabel = isScript
-              ? `Heading ${i + 1}`
-              : isHeadingSize
-                ? `Title ${i + 1}`
-                : `Text line ${i + 1}`;
+            const fallbackLabel = isHeadingSize
+              ? `Title ${i + 1}`
+              : `Text line ${i + 1}`;
             const recognized = recognizeLineByGlyphMatching(
               cleanMask,
               workW,
               band,
-              match.topMatches.map((m) => m.font),
+              [
+                { family: fontFamily, weight: fontWeight, style: fontStyle },
+                { family: 'Georgia', weight: '400', style: 'normal' },
+                { family: 'Arial', weight: '400', style: 'normal' },
+              ],
               fallbackLabel
             );
             const text = recognized.text;
@@ -1319,7 +1620,7 @@ export async function analyzeTemplateForWizard(
               fontStyle,
               natWidth,
               natHeight,
-              isScript
+              false
             );
 
             if (!recognized.isPlaceholder) diffTexts.push(text);
@@ -1348,8 +1649,8 @@ export async function analyzeTemplateForWizard(
               textAlign,
               fill: fg,
               confidence: recognized.confidence,
-              styleKind: match.styleKind,
-              matchedFonts: match.topMatches,
+              styleKind,
+              matchedFonts: [],
             });
           }
 
@@ -1410,54 +1711,23 @@ export async function analyzeTemplateForWizard(
     if (bgVariance > 62 || inkRatio < 0.015 || inkRatio > 0.72) return;
 
     const isHeadingSize = bh * sy >= natH * 0.032 || bh >= maxBandH * 0.85;
-    const bandMask = new Uint8Array(bw * bh);
-    for (let my = 0; my < bh; my++) {
-      const srcRow = (band.y0 + my) * workW + band.x0;
-      const dstRow = my * bw;
-      for (let mx = 0; mx < bw; mx++) {
-        bandMask[dstRow + mx] = textMask[srcRow + mx] ?? 0;
-      }
-    }
-    const estChars = Math.max(4, Math.round(bw / Math.max(10, bh * 0.58)));
-    // Mixed-case placeholder hint so all-caps guard does NOT suppress calligraphy/cursive detection!
-    const hintText = 'W' + 'e'.repeat(Math.max(3, estChars - 1));
-    const match = matchFontFromCleanMask(
-      bandMask,
-      bw,
-      bh,
-      hintText,
-      adminFonts,
-      isHeadingSize
-    );
-    const bestFont = match.best?.font;
-    const isScript =
-      match.styleKind === 'calligraphy' || match.styleKind === 'cursive';
-    const fontFamily =
-      bestFont?.family ??
-      (match.styleKind === 'calligraphy'
-        ? 'Pinyon Script'
-        : match.styleKind === 'cursive'
-          ? 'Great Vibes'
-          : match.styleKind === 'serif'
-            ? 'Cormorant Garamond'
-            : match.styleKind === 'display'
-              ? 'Abril Fatface'
-              : 'Manrope');
+    const styleKind: DetectedFontStyleKind = isHeadingSize ? 'serif' : 'sans';
+    const fontFamily = isHeadingSize ? 'Playfair Display' : 'Manrope';
+    const fontWeight = inkRatio > 0.36 ? '700' : '400';
+    const fontStyle: 'normal' | 'italic' = 'normal';
 
-    const fontWeight = isScript ? '400' : bestFont?.weight ?? (inkRatio > 0.36 ? '700' : '400');
-    const fontStyle: 'normal' | 'italic' =
-      bestFont?.style === 'italic' ? 'italic' : 'normal';
-
-    const fallbackLabel = isScript
-      ? `Heading ${layers.length + 1}`
-      : isHeadingSize
-        ? `Title ${layers.length + 1}`
-        : `Text line ${layers.length + 1}`;
+    const fallbackLabel = isHeadingSize
+      ? `Title ${layers.length + 1}`
+      : `Text line ${layers.length + 1}`;
     const recognized = recognizeLineByGlyphMatching(
       textMask,
       workW,
       band,
-      match.topMatches.map((m) => m.font),
+      [
+        { family: fontFamily, weight: fontWeight, style: fontStyle },
+        { family: 'Georgia', weight: '400', style: 'normal' },
+        { family: 'Arial', weight: '400', style: 'normal' },
+      ],
       fallbackLabel
     );
     const text = recognized.text;
@@ -1488,7 +1758,7 @@ export async function analyzeTemplateForWizard(
       fontStyle,
       natWidth,
       natHeight,
-      isScript
+      false
     );
 
     layers.push({
@@ -1512,8 +1782,8 @@ export async function analyzeTemplateForWizard(
       textAlign,
       fill: fg,
       confidence: recognized.confidence,
-      styleKind: match.styleKind,
-      matchedFonts: match.topMatches,
+      styleKind,
+      matchedFonts: [],
     });
   });
 

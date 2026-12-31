@@ -723,12 +723,12 @@ export function EventInvitationsSection({
   return (
     <section
       id="event-invitations-section"
-      className="scroll-mt-[76px] overflow-x-clip border-t border-[#efede7] bg-white py-14 lg:py-16"
+      className="flex scroll-mt-[74px] flex-col justify-center overflow-x-clip border-t border-[#efede7] bg-white py-12 lg:h-[calc(100svh-74px)] lg:min-h-[520px] lg:max-h-[860px] lg:overflow-hidden lg:py-0"
     >
       <div className="mx-auto w-full max-w-[1560px] px-6 sm:px-10 lg:px-14">
-        <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
+        <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
           {/* Left Visual Stage: Contained Celestial Sunburst & Layered Artisan Folio Backdrop */}
-          <div className="relative mx-auto flex min-h-[540px] w-full max-w-[680px] items-center justify-center sm:min-h-[600px] lg:col-span-7 lg:max-w-[720px]">
+          <div className="relative mx-auto flex min-h-[460px] w-full max-w-[680px] origin-center items-center justify-center sm:min-h-[520px] lg:col-span-7 lg:max-w-[720px] lg:scale-[0.82] [@media(min-height:760px)]:lg:scale-[0.9] [@media(min-height:860px)]:lg:scale-100 [@media(max-height:660px)]:lg:scale-[0.72]">
             {/* 1. Dynamic Mood Halo */}
             <div
               className="pointer-events-none absolute left-1/2 top-1/2 h-[440px] w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[78px] transition-colors duration-700 sm:h-[510px] sm:w-[510px]"

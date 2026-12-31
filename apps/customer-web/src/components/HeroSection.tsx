@@ -140,12 +140,12 @@ export function HeroSection() {
   };
 
   return (
-    <section className="relative flex items-center overflow-x-clip bg-white py-14 lg:py-16">
-      <div className="mx-auto grid w-full max-w-[1560px] items-center gap-10 px-6 sm:px-10 md:grid-cols-[1.08fr_0.92fr] md:gap-10 lg:px-14">
+    <section className="relative flex items-center overflow-x-clip bg-white py-8 sm:py-10 lg:h-[calc(100svh-74px)] lg:min-h-[520px] lg:max-h-[840px] lg:overflow-hidden lg:py-0">
+      <div className="mx-auto grid w-full max-w-[1560px] items-center gap-6 px-6 sm:px-10 md:grid-cols-[1.08fr_0.92fr] md:gap-8 lg:px-14">
         {/* Left Copy Column — aligned cleanly with the header logo */}
         <div className="mx-auto max-w-[600px] text-center md:mx-0 md:text-left">
           <h1
-            className="text-[48px] font-medium leading-[1.08] tracking-[-0.025em] text-[#0e1726] sm:text-[62px] lg:text-[74px] xl:text-[82px]"
+            className="text-[42px] font-medium leading-[1.06] tracking-[-0.025em] text-[#0e1726] sm:text-[56px] lg:text-[66px] xl:text-[74px] [@media(max-height:700px)]:lg:text-[56px] [@media(max-height:700px)]:xl:text-[62px]"
             style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
           >
             <span className="block">
@@ -227,7 +227,7 @@ export function HeroSection() {
           </h1>
 
           <p
-            className="mx-auto mt-6 text-[15px] font-normal leading-[1.6] tracking-[-0.005em] text-slate-500 md:mx-0 md:whitespace-nowrap"
+            className="mx-auto mt-4 text-[15px] font-normal leading-[1.55] tracking-[-0.005em] text-slate-500 sm:mt-5 md:mx-0 md:whitespace-nowrap"
             style={{
               fontFamily: '"Plus Jakarta Sans", Arial, Helvetica, sans-serif',
             }}
@@ -235,7 +235,7 @@ export function HeroSection() {
             Invites &amp; greetings crafted to share in one tap.
           </p>
 
-          <div className="mt-8">
+          <div className="mt-6 sm:mt-7">
             <a
               href="/templates"
               className="group relative inline-flex items-center justify-center overflow-hidden rounded-[6px] bg-[#d5b066] px-7 py-3 text-[13px] font-bold uppercase tracking-[0.12em] text-[#0b0f17] transition hover:-translate-y-0.5 hover:bg-[#c79f50] hover:shadow-[0_10px_22px_-10px_rgba(199,159,80,0.6)]"
@@ -250,9 +250,9 @@ export function HeroSection() {
           </div>
         </div>
 
-        {/* Right Single Card Composition */}
+        {/* Right Single Card Composition — auto-scales on shorter screens so header + hero fit cleanly in one viewport */}
         <div
-          className="relative mx-auto flex h-[500px] w-full max-w-[540px] items-center justify-center sm:h-[540px] md:ml-auto md:mr-2 lg:h-[565px] lg:max-w-[580px]"
+          className="relative mx-auto flex h-[450px] w-full max-w-[540px] items-center justify-center sm:h-[500px] md:ml-auto md:mr-2 lg:h-[540px] lg:max-w-[580px] lg:scale-[0.86] [@media(min-height:780px)]:lg:scale-[0.94] [@media(min-height:860px)]:lg:scale-100 [@media(max-height:680px)]:lg:scale-[0.76] [@media(max-height:600px)]:lg:scale-[0.68] origin-center"
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
           style={{ perspective: '1200px' }}
