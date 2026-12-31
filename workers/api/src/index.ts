@@ -23,7 +23,8 @@ const app = new Hono<{ Bindings: Env }>();
 
 app.use('/api/*', async (c, next) => {
   const allowed = (
-    c.env.ALLOWED_ORIGINS ?? 'http://localhost:4321,http://localhost:5173'
+    c.env.ALLOWED_ORIGINS ??
+    'http://localhost:4321,http://localhost:4322,http://localhost:4323,http://localhost:5173,http://localhost:5174'
   )
     .split(',')
     .map((s) => s.trim())

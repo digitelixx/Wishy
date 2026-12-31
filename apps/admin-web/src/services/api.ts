@@ -1,6 +1,16 @@
-const API_BASE =
+const RAW_API_BASE = (
   (import.meta as unknown as { env?: { VITE_API_URL?: string } }).env
-    ?.VITE_API_URL ?? 'http://localhost:8787';
+    ?.VITE_API_URL ?? 'http://localhost:8787'
+).replace(/\/+$/, '');
+
+// Route dev API requests through same-origin `/admin/__api` proxy (Vite, auto-forwarded by Astro `/admin`)
+// so CORS can never break admin login on any localhost port even after live Worker redeploys.
+const API_BASE = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV
+  ? '/admin/__api'
+  : RAW_API_BASE;
+
+// Persisted storage URLs always keep the full public API origin for production.
+const ASSET_BASE = RAW_API_BASE;
 
 const TOKEN_KEY = 'wishy_admin_token';
 
@@ -83,6 +93,6 @@ export async function uploadFile(
 
   return {
     ...res.data,
-    url: `${API_BASE}${res.data.url}`,
+    url: `${ASSET_BASE}${res.data.url}`,
   };
 }

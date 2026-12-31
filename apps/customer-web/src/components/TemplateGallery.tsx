@@ -28,9 +28,12 @@ interface PublicTemplate {
   priceCents: number;
 }
 
-const API_BASE =
-  (import.meta as unknown as { env?: { PUBLIC_API_URL?: string } }).env
-    ?.PUBLIC_API_URL ?? 'http://localhost:8787';
+const API_BASE = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV
+  ? '/admin/__api'
+  : (
+      (import.meta as unknown as { env?: { PUBLIC_API_URL?: string } }).env
+        ?.PUBLIC_API_URL ?? 'http://localhost:8787'
+    ).replace(/\/+$/, '');
 
 export function TemplateGallery() {
   const [superCategories, setSuperCategories] = useState<PublicSuperCategory[]>([]);

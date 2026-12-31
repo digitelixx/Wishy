@@ -1,4 +1,38 @@
-import { ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
+import {
+  Baby,
+  Bell,
+  BookOpen,
+  Briefcase,
+  Cake,
+  CalendarHeart,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  Crown,
+  Feather,
+  Flag,
+  Flame,
+  Flower2,
+  Gem,
+  GraduationCap,
+  Heart,
+  HeartHandshake,
+  Lamp,
+  MailOpen,
+  Megaphone,
+  MoonStar,
+  Music,
+  PartyPopper,
+  ScrollText,
+  Sparkles,
+  Sun,
+  Sunrise,
+  Users,
+  Wheat,
+  Wine,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ALL_SUPER_CATEGORIES,
@@ -19,7 +53,7 @@ function normalizeGroupParam(raw: string): TemplateGroupFilter | null {
   return null;
 }
 
-const PILL_PAGE_SIZE = 16;
+const PILL_PAGE_SIZE = 10;
 
 const GROUP_LABEL_MAP: Record<TemplateGroupFilter, string> = {
   all: 'All invitation & greeting designs',
@@ -43,7 +77,10 @@ import {
   TrendingFrameCard,
   type TrendingFrameSpec,
 } from './ExploreTrendingSection';
-import { MainTabIllustration } from './MainTabIllustrations';
+import {
+  MainTabIllustration,
+  TAB_CARD_STYLES,
+} from './MainTabIllustrations';
 import { InteractiveBurstPhrase } from './TrendingSection';
 import { Header, WishyLogo, type Currency } from './Header';
 
@@ -83,9 +120,12 @@ interface PublicCategory {
   imageUrl?: string | null;
 }
 
-const API_BASE =
-  (import.meta as unknown as { env?: { PUBLIC_API_URL?: string } }).env
-    ?.PUBLIC_API_URL ?? 'http://localhost:8787';
+const API_BASE = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV
+  ? '/admin/__api'
+  : (
+      (import.meta as unknown as { env?: { PUBLIC_API_URL?: string } }).env
+        ?.PUBLIC_API_URL ?? 'http://localhost:8787'
+    ).replace(/\/+$/, '');
 
 function formatPrice(
   tier: 'free' | 'premium',
@@ -114,29 +154,94 @@ const FALLBACK_CARD_STYLE: TrendingFrameSpec = {
   fontStyle: 'serif',
 };
 
+const PASTEL_CIRCLES = [
+  { bg: '#fbf2eb', icon: '#6d4b3a' }, // soft peach / warm umber
+  { bg: '#edf1ea', icon: '#445746' }, // soft sage / forest slate
+  { bg: '#faeff1', icon: '#6e434d' }, // soft blush / dusty rosewood
+  { bg: '#f5eff6', icon: '#5c465e' }, // soft lavender / plum slate
+  { bg: '#f8f2e8', icon: '#6b5336' }, // warm cream / bronze umber
+] as const;
+
+const SUPER_CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
+  national: Flag,
+  'hindu (jan-may)': Sun,
+  'hindu (jun-sep)': Flame,
+  'hindu (oct-dec)': Sparkles,
+  muslim: MoonStar,
+  christian: Bell,
+  'sikh & punjabi': Wheat,
+  'jain & buddhist': Flower2,
+  'parsi & sindhi': Lamp,
+  'new year': PartyPopper,
+  jayanti: BookOpen,
+  'special days': CalendarHeart,
+  'awareness days': HeartHandshake,
+  'pre-wedding': Gem,
+  wedding: Heart,
+  birthday: Cake,
+  anniversary: Wine,
+  'baby & kids': Baby,
+  'puja & ceremonies': Lamp,
+  parties: Music,
+  'school & career': GraduationCap,
+  'business events': Briefcase,
+  memorial: Feather,
+  'daily wishes': Sunrise,
+  'personal wishes': MailOpen,
+  'love & relationships': HeartHandshake,
+  marketing: Megaphone,
+  'cards & stationery': CreditCard,
+  announcements: ScrollText,
+  'community & social': Users,
+};
+
 function SuperCategoryTile({
   meta,
+  index,
   active,
   onClick,
 }: {
   meta: SuperCategoryMeta;
+  index: number;
   active: boolean;
   onClick: () => void;
 }) {
+  const key = meta.name.toLowerCase().trim();
+  const Icon = SUPER_CATEGORY_ICON_MAP[key] ?? Sparkles;
+  const palette = PASTEL_CIRCLES[index % PASTEL_CIRCLES.length];
+
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
       title={meta.name}
-      className={`whitespace-nowrap rounded-[8px] border px-4 py-2 text-[13px] font-bold transition-all duration-200 focus:outline-none ${
-        active
-          ? 'border-[#c59a42] bg-[#c59a42] text-white shadow-xs'
-          : 'border-[#e4e1d8] bg-white text-[#0e1726] hover:border-[#c59a42] hover:text-[#c59a42]'
-      }`}
+      className="group flex w-[88px] shrink-0 cursor-pointer flex-col items-center justify-start bg-transparent text-center transition-transform duration-200 hover:-translate-y-0.5 focus:outline-none sm:w-[96px]"
       style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
     >
-      {meta.name}
+      <span
+        className={`flex h-[60px] w-[60px] items-center justify-center rounded-full transition-all duration-200 sm:h-[64px] sm:w-[64px] ${
+          active
+            ? 'ring-2 ring-[#c59a42] ring-offset-2 shadow-[0_8px_20px_-8px_rgba(197,154,66,0.45)]'
+            : 'group-hover:scale-105 group-hover:shadow-[0_8px_18px_-10px_rgba(14,23,38,0.2)]'
+        }`}
+        style={{ backgroundColor: palette.bg }}
+      >
+        <Icon
+          className="h-[26px] w-[26px] transition-transform duration-200 group-hover:scale-105"
+          strokeWidth={1.35}
+          style={{ color: palette.icon }}
+        />
+      </span>
+      <span
+        className={`mt-2.5 line-clamp-2 max-w-[92px] text-[11.5px] leading-[1.25] transition-colors ${
+          active
+            ? 'font-extrabold text-[#0e1726]'
+            : 'font-bold text-[#1e293b]/85 group-hover:text-[#0e1726]'
+        }`}
+      >
+        {meta.name}
+      </span>
     </button>
   );
 }
@@ -153,6 +258,7 @@ export function TemplatesPageApp() {
   const [activeSub, setActiveSub] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [pillPage, setPillPage] = useState<number>(0);
+  const [visibleCategoryRows, setVisibleCategoryRows] = useState<number>(10);
   const [headingVisible, setHeadingVisible] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
@@ -322,6 +428,7 @@ export function TemplatesPageApp() {
     setActiveSub(null);
     setSearchQuery('');
     setPillPage(0);
+    setVisibleCategoryRows(10);
     syncUrl('all', '', nextGroup);
   };
 
@@ -455,6 +562,31 @@ export function TemplatesPageApp() {
         ? `Results for “${searchQuery.trim()}”`
         : GROUP_LABEL_MAP[activeGroup];
 
+  // Pick up to 9 diverse real Admin template previews for the animated "All" fan + hover burst
+  const allTabPreviewUrls = useMemo(() => {
+    const withImg = templates.filter((t) => Boolean(t.previewUrl));
+    if (withImg.length === 0) return [];
+    const seenCats = new Set<string>();
+    const picked: string[] = [];
+    const usedIds = new Set<number>();
+    // First pass: 1 distinct template per category for visual variety
+    for (const tpl of withImg) {
+      const cat = (tpl.categoryName ?? tpl.primarySubCategory ?? '').toLowerCase();
+      if (cat && seenCats.has(cat)) continue;
+      if (cat) seenCats.add(cat);
+      picked.push(tpl.previewUrl as string);
+      usedIds.add(tpl.id);
+      if (picked.length >= 9) return picked;
+    }
+    // Second pass: top up to 9 if fewer than 9 categories loaded
+    for (const tpl of withImg) {
+      if (usedIds.has(tpl.id)) continue;
+      picked.push(tpl.previewUrl as string);
+      if (picked.length >= 9) break;
+    }
+    return picked;
+  }, [templates]);
+
   const totalCount = matchedLiveTemplates.length;
 
   return (
@@ -499,14 +631,15 @@ export function TemplatesPageApp() {
                 </span>
               </h1>
 
-              {/* Main Category Illustrated Cards (Centered) */}
+              {/* Main Category Frameless Showcase Templates */}
               <div
-                className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:gap-3.5"
+                className="mt-8 flex flex-wrap items-end justify-center gap-4 sm:gap-7 lg:gap-9"
                 role="tablist"
                 aria-label="Main template categories"
               >
-                {MAIN_TAB_CARDS.map((tab) => {
+                {MAIN_TAB_CARDS.map((tab, idx) => {
                   const isActive = activeGroup === tab.id;
+                  const cardStyle = TAB_CARD_STYLES[tab.id];
                   return (
                     <button
                       key={tab.id}
@@ -514,25 +647,40 @@ export function TemplatesPageApp() {
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => handleSelectGroup(tab.id)}
-                      className={`group flex w-[144px] shrink-0 flex-col overflow-hidden rounded-[14px] border text-center transition-all duration-300 focus:outline-none sm:w-[166px] lg:w-[182px] ${
-                        isActive
-                          ? 'border-[#c59a42] bg-[#fffaf0] shadow-[0_14px_28px_-12px_rgba(197,154,66,0.45)]'
-                          : 'border-[#e7e1d4] bg-white shadow-[0_6px_18px_-12px_rgba(14,23,38,0.14)] hover:-translate-y-0.5 hover:border-[#c59a42]/80 hover:shadow-[0_14px_24px_-12px_rgba(14,23,38,0.2)]'
+                      style={{
+                        animationDelay: `${idx * 65}ms`,
+                      }}
+                      className={`animate-tab-card-enter group relative flex w-[152px] shrink-0 cursor-pointer flex-col items-center justify-end bg-transparent px-1 pb-1 pt-2 text-center transition-all duration-300 hover:z-30 focus:outline-none sm:w-[186px] lg:w-[216px] ${
+                        isActive ? '-translate-y-1.5 scale-[1.04]' : 'opacity-95 hover:-translate-y-1.5 hover:opacity-100'
                       }`}
                     >
-                      <div className="h-[74px] w-full overflow-hidden sm:h-[82px] lg:h-[86px]">
-                        <MainTabIllustration id={tab.id} />
+                      {/* Frameless floating showcase template artwork */}
+                      <div className="relative h-[120px] w-full overflow-visible transition-transform duration-300 group-hover:scale-[1.04] sm:h-[146px] lg:h-[170px]">
+                        <MainTabIllustration
+                          id={tab.id}
+                          previewUrls={tab.id === 'all' ? allTabPreviewUrls : undefined}
+                        />
                       </div>
+
+                      {/* Clean Label + Active Gold Underline */}
                       <span
-                        className={`w-full border-t py-2 text-[13.5px] font-bold leading-tight tracking-[-0.01em] transition-colors ${
+                        className={`relative z-10 mt-3 text-[15px] font-bold leading-none tracking-[-0.015em] transition-colors sm:text-[17px] ${
                           isActive
-                            ? 'border-[#c59a42] bg-[#c59a42] text-white'
-                            : 'border-[#f0ebe1] bg-white text-[#0e1726] group-hover:text-[#9b762a]'
+                            ? 'text-[#0e1726]'
+                            : 'text-[#0e1726]/75 group-hover:text-[#0e1726]'
                         }`}
-                        style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
+                        style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
                       >
                         {tab.label}
                       </span>
+                      <span
+                        aria-hidden="true"
+                        className="mt-1.5 h-[3px] rounded-full transition-all duration-300"
+                        style={{
+                          width: isActive ? '34px' : '0px',
+                          backgroundColor: isActive ? cardStyle.accent : '#d8be82',
+                        }}
+                      />
                     </button>
                   );
                 })}
@@ -552,11 +700,12 @@ export function TemplatesPageApp() {
                 </button>
               )}
 
-              <div className="flex min-w-0 max-w-[1220px] flex-wrap items-center justify-center gap-2 sm:gap-2.5">
-                {pagedSuperCategories.map((meta) => (
+              <div className="flex min-w-0 max-w-[1220px] flex-wrap items-start justify-center gap-x-3 gap-y-5 sm:gap-x-5 lg:gap-x-6">
+                {pagedSuperCategories.map((meta, idx) => (
                   <SuperCategoryTile
                     key={meta.id}
                     meta={meta}
+                    index={idx}
                     active={activeSuperId === meta.id}
                     onClick={() => handleSelectSuper(meta)}
                   />
@@ -647,66 +796,359 @@ export function TemplatesPageApp() {
               </div>
             </div>
 
-            {totalCount > 0 ? (
-              <div className="mt-5 grid grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-7 lg:gap-4">
-                {/* Live Admin-Published Templates */}
-                {matchedLiveTemplates.map((tpl) => {
-                  const priceLabel = formatPrice(
-                    tpl.tier,
-                    tpl.priceCents,
-                    currency
-                  );
-                  const imgKey = `tpl-${tpl.id}`;
-                  return (
-                    <div key={imgKey} className="relative">
-                      <TrendingFrameCard
-                        spec={{
-                          ...FALLBACK_CARD_STYLE,
-                          eyebrow:
-                            tpl.primarySuperCategory ??
-                            tpl.superCategoryName ??
-                            tpl.categoryName ??
-                            'Published',
-                          title: tpl.title,
-                          subtitle:
-                            tpl.primarySubCategory ??
-                            tpl.categoryName ??
-                            priceLabel,
-                        }}
-                        previewUrl={brokenImages[imgKey] ? null : tpl.previewUrl}
-                        title={tpl.title}
-                        onClick={() => {
-                          window.location.href = `/preview?templateId=${tpl.id}`;
-                        }}
+            {totalCount > 0 ? (() => {
+              const renderCard = (tpl: PublicTemplate) => {
+                const imgKey = `tpl-${tpl.id}`;
+                const isPaid = tpl.tier === 'premium' || tpl.priceCents > 0;
+                return (
+                  <button
+                    key={imgKey}
+                    type="button"
+                    onClick={() => {
+                      window.location.href = `/preview?templateId=${tpl.id}`;
+                    }}
+                    title={tpl.title}
+                    aria-label={`Preview ${tpl.title}`}
+                    className="group relative aspect-[3/4] w-full overflow-hidden rounded-[12px] border border-black/[0.08] bg-slate-50 shadow-[0_2px_8px_-2px_rgba(14,23,38,0.08)] transition-all duration-200 hover:-translate-y-1 hover:border-black/[0.14] hover:shadow-[0_14px_28px_-10px_rgba(14,23,38,0.22)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c59a42]"
+                  >
+                    {tpl.previewUrl && !brokenImages[imgKey] ? (
+                      <img
+                        src={tpl.previewUrl}
+                        alt={tpl.title}
+                        loading="lazy"
+                        onError={() =>
+                          setBrokenImages((prev) => ({
+                            ...prev,
+                            [imgKey]: true,
+                          }))
+                        }
+                        className="block h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center bg-[#faf7f0] p-3 text-center">
+                        <Sparkles className="mb-1.5 h-5 w-5 text-[#c59a42]" />
+                        <span
+                          className="line-clamp-3 text-[12px] font-semibold text-[#0e1726]"
+                          style={{ fontFamily: '"Cormorant Garamond", Georgia, serif' }}
+                        >
+                          {tpl.title}
+                        </span>
+                      </div>
+                    )}
+
+                    {isPaid && (
                       <span
-                        className={`pointer-events-none absolute right-2.5 top-2.5 z-10 rounded-[6px] px-2 py-0.5 text-[9.5px] font-bold shadow-sm ${
-                          tpl.tier === 'free'
-                            ? 'bg-white/95 text-[#1d4433]'
-                            : 'bg-[#0e1726]/95 text-[#f2d59b]'
-                        }`}
+                        aria-label="Premium template"
+                        className="pointer-events-none absolute bottom-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/65 text-[#f6c453] shadow-sm backdrop-blur-xs"
+                      >
+                        <Crown className="h-3.5 w-3.5 fill-current" />
+                      </span>
+                    )}
+                  </button>
+                );
+              };
+
+              const GROUP_DOT_COLOR: Record<string, { dot: string; pillBg: string; pillText: string; label: string }> = {
+                greetings: { dot: '#c59a42', pillBg: '#fbf5e7', pillText: '#735111', label: 'Greetings' },
+                invitations: { dot: '#b83856', pillBg: '#fdf0f4', pillText: '#7c2440', label: 'Invitations' },
+                wishes: { dot: '#268a5c', pillBg: '#eef8f2', pillText: '#1c5c40', label: 'Wishes' },
+                business: { dot: '#2f5fb5', pillBg: '#eff4fc', pillText: '#1d3f7a', label: 'Business' },
+              };
+
+              // If user typed a search query OR selected a single Sub-Category chip → show clean flat grid
+              if (searchQuery.trim() || activeSub) {
+                return (
+                  <div className="mt-5 grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-5 lg:gap-4">
+                    {matchedLiveTemplates.map(renderCard)}
+                  </div>
+                );
+              }
+
+              // LEVEL 1: Clicking "All" (no group, no category) → show 4 Super Category rows: Greetings, Invitations, Wishes, Business
+              if (activeGroup === 'all' && !activeSuper) {
+                const MAIN_GROUPS: SuperCategoryGroup[] = [
+                  'greetings',
+                  'invitations',
+                  'wishes',
+                  'business',
+                ];
+                return (
+                  <div className="mt-6 space-y-9">
+                    {MAIN_GROUPS.map((grpId) => {
+                      const info = GROUP_DOT_COLOR[grpId]!;
+                      const grpSuperNames = new Set(
+                        superCategories
+                          .filter((sc) => sc.group === grpId)
+                          .map((sc) => sc.name.toLowerCase())
+                      );
+                      if (grpId === 'invitations') grpSuperNames.add('events & celebrations');
+                      if (grpId === 'greetings') grpSuperNames.add('seasonal & holidays');
+
+                      const grpTemplates = matchedLiveTemplates.filter((tpl) => {
+                        const tags = [
+                          tpl.primarySuperCategory ?? '',
+                          tpl.superCategoryName ?? '',
+                          tpl.categoryName ?? '',
+                        ].map((s) => s.toLowerCase().trim());
+                        return tags.some((t) => grpSuperNames.has(t));
+                      });
+                      if (grpTemplates.length === 0) return null;
+
+                      return (
+                        <div
+                          key={`main-row-${grpId}`}
+                          className="border-t border-[#efede7] pt-6 first:border-t-0 first:pt-1"
+                        >
+                          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: info.dot }}
+                              />
+                              <h3
+                                className="text-[20px] font-semibold tracking-[-0.015em] text-[#0e1726] sm:text-[22px]"
+                                style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
+                              >
+                                {info.label}
+                              </h3>
+                              <span
+                                className="rounded-full px-2.5 py-0.5 text-[10.5px] font-bold"
+                                style={{ backgroundColor: info.pillBg, color: info.pillText }}
+                              >
+                                {grpTemplates.length} designs
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleSelectGroup(grpId);
+                                document
+                                  .getElementById('templates-designs-grid')
+                                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#e4e1d8] bg-white px-3.5 py-1 text-[11.5px] font-bold text-[#0e1726] transition hover:border-[#0e1726] hover:bg-[#0e1726] hover:text-white"
+                              style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
+                            >
+                              <span>See all</span>
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 lg:gap-3.5">
+                            {grpTemplates.slice(0, 7).map(renderCard)}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              }
+
+              // LEVEL 3: Clicking a Category (e.g., "Hindu (Jan-May)") → show one row per Sub-Category (Makar Sankranti, Pongal, ...) matching mockup!
+              if (activeSuper) {
+                const subMap = new Map<string, PublicTemplate[]>();
+                for (const tpl of matchedLiveTemplates) {
+                  const subName = (
+                    tpl.primarySubCategory ??
+                    tpl.categoryName ??
+                    activeSuper.name
+                  ).trim();
+                  const existing = subMap.get(subName);
+                  if (existing) existing.push(tpl);
+                  else subMap.set(subName, [tpl]);
+                }
+
+                // Keep natural sub-category order from catalog first
+                const orderedSubs: Array<[string, PublicTemplate[]]> = [];
+                const seenSub = new Set<string>();
+                for (const subLabel of activeSubCategories) {
+                  const foundKey = Array.from(subMap.keys()).find(
+                    (k) => k.toLowerCase() === subLabel.toLowerCase()
+                  );
+                  if (foundKey && !seenSub.has(foundKey)) {
+                    seenSub.add(foundKey);
+                    orderedSubs.push([foundKey, subMap.get(foundKey)!]);
+                  }
+                }
+                for (const [k, list] of subMap.entries()) {
+                  if (!seenSub.has(k)) orderedSubs.push([k, list]);
+                }
+
+                const info = GROUP_DOT_COLOR[activeSuper.group] ?? GROUP_DOT_COLOR.greetings!;
+
+                return (
+                  <div className="mt-6 space-y-8">
+                    {orderedSubs.map(([subName, list]) => (
+                      <div
+                        key={`sub-row-${subName}`}
+                        className="border-t border-[#efede7] pt-6 first:border-t-0 first:pt-1"
+                      >
+                        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: info.dot }}
+                            />
+                            <h3
+                              className="text-[19px] font-semibold tracking-[-0.015em] text-[#0e1726] sm:text-[21px]"
+                              style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
+                            >
+                              {subName}
+                            </h3>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <a
+                              href="/editor?mode=own"
+                              className="inline-flex items-center gap-1 rounded-[6px] border border-[#d6bd85] bg-[#faf5e8] px-3 py-1 text-[11px] font-bold text-[#8c641c] transition hover:border-[#0e1726] hover:bg-[#0e1726] hover:text-white"
+                              style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
+                            >
+                              <Sparkles className="h-3 w-3" />
+                              <span>Customize by own</span>
+                            </a>
+                            <span
+                              className="text-[12px] font-medium text-slate-500"
+                              style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
+                            >
+                              {list.length} {list.length === 1 ? 'design' : 'designs'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Exact 5-card clean row matching user mockup */}
+                        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-5 lg:gap-4">
+                          {list.slice(0, 5).map(renderCard)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              }
+
+              // LEVEL 2: Clicking Greetings / Invitations / Wishes / Business → show Category rows (National, Hindu (Jan-May), Hindu (Jun-Sep), Hindu (Oct-Dec), Muslim, ...)
+              const sectionsMap = new Map<
+                string,
+                {
+                  name: string;
+                  group: SuperCategoryGroup | 'other';
+                  meta: SuperCategoryMeta | null;
+                  templates: PublicTemplate[];
+                }
+              >();
+
+              for (const tpl of matchedLiveTemplates) {
+                const rawName = (
+                  tpl.primarySuperCategory ??
+                  tpl.superCategoryName ??
+                  tpl.categoryName ??
+                  'Other Designs'
+                ).trim();
+                const key = rawName.toLowerCase();
+                let entry = sectionsMap.get(key);
+                if (!entry) {
+                  const foundMeta =
+                    superCategories.find(
+                      (sc) => sc.name.toLowerCase() === key
+                    ) ?? null;
+                  entry = {
+                    name: foundMeta?.name ?? rawName,
+                    group: foundMeta?.group ?? 'other',
+                    meta: foundMeta,
+                    templates: [],
+                  };
+                  sectionsMap.set(key, entry);
+                }
+                entry.templates.push(tpl);
+              }
+
+              const orderedSections = Array.from(sectionsMap.values()).sort(
+                (a, b) => {
+                  const ia = a.meta ? superCategories.indexOf(a.meta) : 999;
+                  const ib = b.meta ? superCategories.indexOf(b.meta) : 999;
+                  return ia - ib;
+                }
+              );
+
+              const shownSections = orderedSections.slice(0, visibleCategoryRows);
+              const hiddenSectionsCount = Math.max(
+                0,
+                orderedSections.length - shownSections.length
+              );
+
+              return (
+                <div className="mt-6 space-y-8">
+                  {shownSections.map((sec) => {
+                    const accent = GROUP_DOT_COLOR[sec.group] ?? GROUP_DOT_COLOR.greetings!;
+                    return (
+                      <div
+                        key={`cat-row-${sec.name}`}
+                        className="border-t border-[#efede7] pt-6 first:border-t-0 first:pt-1"
+                      >
+                        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: accent.dot }}
+                            />
+                            <h3
+                              className="text-[19px] font-semibold tracking-[-0.015em] text-[#0e1726] sm:text-[21px]"
+                              style={{ fontFamily: '"Urbanist", Arial, sans-serif' }}
+                            >
+                              {sec.name}
+                            </h3>
+                            <span
+                              className="rounded-full px-2.5 py-0.5 text-[10.5px] font-bold"
+                              style={{
+                                backgroundColor: accent.pillBg,
+                                color: accent.pillText,
+                              }}
+                            >
+                              {sec.templates.length}{' '}
+                              {sec.templates.length === 1 ? 'design' : 'designs'}
+                            </span>
+                          </div>
+
+                          {sec.meta && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleSelectSuper(sec.meta!);
+                                document
+                                  .getElementById('templates-designs-grid')
+                                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#e4e1d8] bg-white px-3.5 py-1 text-[11.5px] font-bold text-[#0e1726] transition hover:border-[#0e1726] hover:bg-[#0e1726] hover:text-white"
+                              style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
+                            >
+                              <span>See all</span>
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 lg:gap-3.5">
+                          {sec.templates.slice(0, 7).map(renderCard)}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {hiddenSectionsCount > 0 && (
+                    <div className="flex justify-center pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleCategoryRows((n) => n + 10)}
+                        className="rounded-full border border-[#dcd8ce] bg-white px-6 py-2.5 text-[12.5px] font-bold text-[#0e1726] shadow-2xs transition hover:border-[#c59a42] hover:bg-[#faf5e8]"
                         style={{ fontFamily: '"Manrope", Arial, sans-serif' }}
                       >
-                        {priceLabel}
-                      </span>
-                      {tpl.previewUrl && !brokenImages[imgKey] && (
-                        <img
-                          src={tpl.previewUrl}
-                          alt=""
-                          className="hidden"
-                          onError={() =>
-                            setBrokenImages((prev) => ({
-                              ...prev,
-                              [imgKey]: true,
-                            }))
-                          }
-                        />
-                      )}
+                        Show more categories ({hiddenSectionsCount} more)
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
+                  )}
+                </div>
+              );
+            })() : (
               <div className="mx-auto mt-10 max-w-md rounded-[22px] border border-dashed border-[#dcd8ce] bg-[#fcfbf8] px-6 py-12 text-center">
                 <Sparkles className="mx-auto h-5 w-5 text-[#b98e3b]" />
                 <p

@@ -6,7 +6,7 @@ import { ApiError } from '../services/api';
 export function LoginPage() {
   const { login, seedLocalAdmin } = useAuth();
   const [email, setEmail] = useState('admin@wishy.local');
-  const [password, setPassword] = useState('Admin@123456');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);

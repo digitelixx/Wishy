@@ -131,7 +131,7 @@ function TrendingFrameProductCard({
       type="button"
       onClick={onClick}
       aria-label={`Explore ${item.title}`}
-      className="group relative flex aspect-[3/4.2] w-full overflow-hidden rounded-[22px] border border-[#e9e5dc] bg-white shadow-[0_18px_38px_-20px_rgba(14,23,38,0.24)] transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_26px_54px_-20px_rgba(14,23,38,0.34)] focus:outline-none lg:aspect-auto lg:h-[clamp(330px,calc(100vh-300px),420px)]"
+      className="group relative flex aspect-[3/4.2] w-full overflow-hidden rounded-[22px] border border-[#e9e5dc] bg-white shadow-[0_18px_38px_-20px_rgba(14,23,38,0.24)] transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_26px_54px_-20px_rgba(14,23,38,0.34)] focus:outline-none lg:aspect-auto lg:h-[clamp(285px,calc(100svh-235px),440px)]"
     >
       <div className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.03]">
         {renderCreativeDesign(item.designId)}
@@ -185,7 +185,7 @@ export function ExploreWhatsTrendingSection({
   return (
     <section
       id="explore-whats-trending-section"
-      className="scroll-mt-[76px] border-y border-[#efede7] bg-[#f8f6f2] py-14 lg:py-16"
+      className="flex scroll-mt-[74px] flex-col justify-center border-y border-[#efede7] bg-[#f8f6f2] py-12 lg:h-[calc(100svh-74px)] lg:min-h-[480px] lg:max-h-[820px] lg:overflow-hidden lg:py-0"
     >
       <div className="mx-auto w-full max-w-[1560px] px-6 sm:px-10 lg:px-14">
         <div className="grid items-stretch gap-8 lg:grid-cols-5 lg:gap-4">
