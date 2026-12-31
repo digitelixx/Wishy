@@ -1,0 +1,10 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { Header } from '../components/Header';
+import { MyWorkApp } from '../components/MyWorkApp';
+---
+
+<BaseLayout title="My Work | Wishy Greetings">
+  <Header client:load />
+  <MyWorkApp client:load />
+</BaseLayout>

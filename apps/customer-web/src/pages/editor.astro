@@ -3,6 +3,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { EditorRouter } from '../components/EditorRouter';
 ---
 
-<BaseLayout title="Customize Card — Wishy Greetings">
-  <EditorRouter client:only="react" />
+<BaseLayout title="Customize Card - Greeting Platform">
+  <script is:inline>
+    if (!localStorage.getItem('wishy_customer_token')) {
+      var target = window.location.pathname + window.location.search;
+      window.location.replace('/login?redirect=' + encodeURIComponent(target));
+    }
+  </script>
+  <CardEditor client:only="react" />
 </BaseLayout>

@@ -1,0 +1,10 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { Header } from '../components/Header';
+import { CustomerAuthApp } from '../components/CustomerAuthApp';
+---
+
+<BaseLayout title="Sign In | Wishy Greetings">
+  <Header client:load />
+  <CustomerAuthApp client:load />
+</BaseLayout>

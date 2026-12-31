@@ -5,7 +5,8 @@ import {
   type CatalogSection,
   type CatalogSectionId,
 } from '@greeting-platform/shared';
-import { ChevronDown, LogIn, MapPin, Menu, Search, X } from 'lucide-react';
+import { ChevronDown, LogIn, LogOut, MapPin, Menu, Search, User, X } from 'lucide-react';
+import { getCustomerUser, logoutCustomer, type CustomerUser } from '../lib/auth';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 export type Currency = 'INR' | 'USD';
@@ -135,6 +136,18 @@ export function Header({
   const [locationOpen, setLocationOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState('India');
   const [loginOpen, setLoginOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState<CustomerUser | null>(null);
+
+  useEffect(() => {
+    setCurrentUser(getCustomerUser());
+    const syncAuth = () => setCurrentUser(getCustomerUser());
+    window.addEventListener('wishy-auth-changed', syncAuth);
+    window.addEventListener('storage', syncAuth);
+    return () => {
+      window.removeEventListener('wishy-auth-changed', syncAuth);
+      window.removeEventListener('storage', syncAuth);
+    };
+  }, []);
   const [searchFocused, setSearchFocused] = useState(false);
 
   const headerRef = useRef<HTMLElement>(null);
@@ -458,20 +471,39 @@ export function Header({
           </div>
 
           <a
-            href="/templates"
+            href="/my-work"
             className="whitespace-nowrap text-[12.5px] font-semibold text-[#0e1726] transition hover:text-[#b98e3b] xl:text-[13px]"
           >
             My Work
           </a>
 
-          <button
-            type="button"
-            onClick={() => setLoginOpen(true)}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] bg-[#0e1726] px-3.5 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#1a2740] xl:px-4"
-          >
-            <LogIn className="h-3.5 w-3.5 text-[#dfb663]" strokeWidth={2.2} />
-            Login
-          </button>
+          {currentUser ? (
+            <div className="inline-flex shrink-0 items-center gap-1.5">
+              <span
+                title={currentUser.username}
+                className="inline-flex max-w-[120px] items-center gap-1 rounded-[6px] bg-slate-100 px-2.5 py-1.5 text-[12px] font-semibold text-slate-800"
+              >
+                <User className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+                <span className="truncate">{currentUser.username}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => logoutCustomer()}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] border border-slate-300 bg-white px-2.5 py-1.5 text-[12px] font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Logout
+              </button>
+            </div>
+          ) : (
+            <a
+              href="/login"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] bg-[#0e1726] px-3.5 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#1a2740] xl:px-4"
+            >
+              <LogIn className="h-3.5 w-3.5 text-[#dfb663]" strokeWidth={2.2} />
+              Login
+            </a>
+          )}
         </div>
 
         {/* Mobile actions */}

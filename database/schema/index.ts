@@ -168,12 +168,39 @@ export const mediaAssets = sqliteTable('media_assets', {
 export const customers = sqliteTable('customers', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   email: text('email').notNull().unique(),
+  username: text('username').unique(),
   name: text('name').notNull(),
+  passwordHash: text('password_hash'),
   status: text('status', { enum: ['active', 'blocked'] })
     .notNull()
     .default('active'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
+});
+
+export const customerSessions = sqliteTable('customer_sessions', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  customerId: integer('customer_id')
+    .notNull()
+    .references(() => customers.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: text('expires_at').notNull(),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+  createdAt: text('created_at').notNull(),
+});
+
+export const passwordResetOtps = sqliteTable('password_reset_otps', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  customerId: integer('customer_id')
+    .notNull()
+    .references(() => customers.id, { onDelete: 'cascade' }),
+  email: text('email').notNull(),
+  otpHash: text('otp_hash').notNull(),
+  expiresAt: text('expires_at').notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  used: integer('used', { mode: 'boolean' }).notNull().default(false),
+  createdAt: text('created_at').notNull(),
 });
 
 export const designs = sqliteTable('designs', {
