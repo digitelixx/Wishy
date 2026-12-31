@@ -247,17 +247,42 @@ export function TemplatePreviewApp() {
     return `/editor?${qs.toString()}`;
   }, [vectorTemplate, liveTemplate, editorHref, activeTitle, activeCategory, activeSpec]);
 
-  const handleToggleSave = () => {
+  const handleToggleSave = async () => {
     const key = params.templateId ? `tpl-${params.templateId}` : activeTitle;
     try {
       const savedList = JSON.parse(
         localStorage.getItem('wishy_saved_templates') ?? '[]'
       ) as string[];
-      const next = savedList.includes(key)
-        ? savedList.filter((item) => item !== key)
-        : [...savedList, key];
+      const isNowSaved = !savedList.includes(key);
+      const next = isNowSaved
+        ? [...savedList, key]
+        : savedList.filter((item) => item !== key);
       localStorage.setItem('wishy_saved_templates', JSON.stringify(next));
-      setSaved(next.includes(key));
+      setSaved(isNowSaved);
+
+      const token = localStorage.getItem('wishy_customer_token');
+      if (isNowSaved && token) {
+        const apiBase =
+          (import.meta as unknown as { env?: { PUBLIC_API_URL?: string } }).env
+            ?.PUBLIC_API_URL ?? 'http://localhost:8787';
+        await fetch(`${apiBase}/api/designs`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            templateId: Number(params.templateId) || 1,
+            title: activeTitle || 'Saved Template',
+            designJson: JSON.stringify({
+              vectorId: params.vectorId ?? null,
+              templateId: params.templateId ?? null,
+              title: activeTitle,
+            }),
+            previewUrl: liveTemplate?.previewImageUrl ?? null,
+          }),
+        });
+      }
     } catch {
       setSaved((prev) => !prev);
     }

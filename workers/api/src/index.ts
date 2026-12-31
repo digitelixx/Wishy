@@ -3,6 +3,9 @@ import { cors } from 'hono/cors';
 import type { Env } from './config/env';
 import { healthRoute } from './modules/health/health.route';
 import { authRoute } from './modules/auth/auth.route';
+import { customerAuthRoute } from './modules/auth/customer-auth.route';
+import { customerDesignsRoute } from './modules/designs/customer-designs.route';
+import { customerCheckoutRoute } from './modules/payments/customer-payments.route';
 import { dashboardRoute } from './modules/dashboard/dashboard.route';
 import { categoriesRoute } from './modules/categories/categories.route';
 import { superCategoriesRoute } from './modules/super-categories/super-categories.route';
@@ -22,8 +25,16 @@ import { auditRoute } from './modules/audit/audit.route';
 const app = new Hono<{ Bindings: Env }>();
 
 app.use('/api/*', async (c, next) => {
+  await next();
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('X-Frame-Options', 'DENY');
+  c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+});
+
+app.use('/api/*', async (c, next) => {
   const allowed = (
-    c.env.ALLOWED_ORIGINS ?? 'http://localhost:4321,http://localhost:5173'
+    c.env.ALLOWED_ORIGINS ??
+    'http://localhost:4321,http://localhost:5173,https://wishy-customer.pages.dev,https://wishy-admin.pages.dev'
   )
     .split(',')
     .map((s) => s.trim())
@@ -37,7 +48,7 @@ app.use('/api/*', async (c, next) => {
       ) {
         return origin;
       }
-      return allowed.includes(origin) ? origin : allowed[0] ?? '';
+      return allowed.includes(origin) ? origin : '';
     },
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
@@ -47,6 +58,9 @@ app.use('/api/*', async (c, next) => {
 
 app.route('/api', healthRoute);
 app.route('/api/public', publicRoute);
+app.route('/api/auth', customerAuthRoute);
+app.route('/api/designs', customerDesignsRoute);
+app.route('/api/checkout', customerCheckoutRoute);
 app.route('/api/admin/auth', authRoute);
 app.route('/api/admin/dashboard', dashboardRoute);
 app.route('/api/admin/super-categories', superCategoriesRoute);
