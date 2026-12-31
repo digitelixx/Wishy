@@ -10,5 +10,5 @@ import { EditorRouter } from '../components/EditorRouter';
       window.location.replace('/login?redirect=' + encodeURIComponent(target));
     }
   </script>
-  <CardEditor client:only="react" />
+  <EditorRouter client:only="react" />
 </BaseLayout>
