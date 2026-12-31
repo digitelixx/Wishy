@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { runWithPaymentGate } from '../lib/checkout';
 import {
   AlignCenter,
   AlignLeft,
@@ -2439,9 +2440,10 @@ export function CustomerTemplateStudio({ templateId }: { templateId: string }) {
   // High-res PNG / JPEG download
   const handleDownload = async (format: 'png' | 'jpeg') => {
     setShowDownloadMenu(false);
-    setDownloading(format);
-    setDownloadToast(null);
-    try {
+    await runWithPaymentGate(templateId, async () => {
+      setDownloading(format);
+      setDownloadToast(null);
+      try {
       // Ensure every font used by the card is fully loaded before rendering to canvas
       const usedFamilies = new Set<string>();
       for (const l of layersRef.current) {
@@ -2539,6 +2541,7 @@ export function CustomerTemplateStudio({ templateId }: { templateId: string }) {
     } finally {
       setDownloading(null);
     }
+    });
   };
 
   if (loading) {

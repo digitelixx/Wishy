@@ -2248,14 +2248,13 @@ export function CardEditor() {
     a.click();
   };
 
-  const handleDownloadPng = async () => {
-    const canvas = fabricRef.current;
-    if (!canvas || !template) return;
+  const runWithPaymentGate = async (onPaid: () => void) => {
+    if (!template) return;
 
     const tplId = Number(template.id);
     const token = localStorage.getItem('wishy_customer_token');
     if (!Number.isFinite(tplId) || tplId <= 0 || !token) {
-      triggerPngDownload();
+      onPaid();
       return;
     }
 
@@ -2271,7 +2270,7 @@ export function CardEditor() {
         data?: { paid?: boolean; isPremium?: boolean };
       };
       if (checkJson.data?.paid !== false) {
-        triggerPngDownload();
+        onPaid();
         return;
       }
 
@@ -2337,7 +2336,7 @@ export function CardEditor() {
             }),
           });
           if (verifyRes.ok) {
-            triggerPngDownload();
+            onPaid();
           } else {
             alert('Payment verification failed. Please contact support.');
           }
@@ -2347,6 +2346,27 @@ export function CardEditor() {
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Network error while checking payment status.');
     }
+  };
+
+  const handleDownloadPng = () => {
+    if (!fabricRef.current || !template) return;
+    runWithPaymentGate(triggerPngDownload);
+  };
+
+  const handlePrintPdf = () => {
+    runWithPaymentGate(() => window.print());
+  };
+
+  const handleCopyShareLink = () => {
+    runWithPaymentGate(() => {
+      navigator.clipboard
+        ?.writeText(window.location.href)
+        .then(() => {
+          setLinkCopied(true);
+          window.setTimeout(() => setLinkCopied(false), 1800);
+        })
+        .catch(() => {});
+    });
   };
 
   const filteredStickers = useMemo(() => {
@@ -3627,7 +3647,7 @@ export function CardEditor() {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={handlePrintPdf}
                 className="flex w-full items-center justify-between rounded-[6px] border border-[#dcd8ce] px-4 py-3 text-[13px] font-bold text-[#0e1726] transition hover:border-[#0e1726]"
               >
                 <span>Print / Save as PDF</span>
@@ -3635,15 +3655,7 @@ export function CardEditor() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard
-                    ?.writeText(window.location.href)
-                    .then(() => {
-                      setLinkCopied(true);
-                      window.setTimeout(() => setLinkCopied(false), 1800);
-                    })
-                    .catch(() => { });
-                }}
+                onClick={handleCopyShareLink}
                 className="flex w-full items-center justify-between rounded-[6px] border border-[#dcd8ce] px-4 py-3 text-[13px] font-bold text-[#0e1726] transition hover:border-[#0e1726]"
               >
                 <span>{linkCopied ? 'Share Link Copied!' : 'Copy Share Link'}</span>
